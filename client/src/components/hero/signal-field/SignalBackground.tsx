@@ -41,6 +41,30 @@ function GradientOrbFallback({
   );
 }
 
+/** Lightweight contour treatment for devices without WebGL, keeping the
+ * signature visual without a canvas or a continuously repainted blur. */
+function ContourFallback({ reduceMotion }: { reduceMotion: boolean }) {
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+    <motion.div
+      className="absolute -bottom-[24%] -left-[15%] h-[72%] w-[130%]"
+      style={{
+        background: 'repeating-radial-gradient(ellipse at 48% 106%, transparent 0 24px, color-mix(in srgb, var(--accent) 22%, transparent) 25px 26px, transparent 27px 44px)',
+        maskImage: 'linear-gradient(to bottom, transparent 4%, black 46%, black 100%)',
+      }}
+      animate={reduceMotion ? {} : { x: ['-2%', '2%', '-2%'], y: ['0%', '-5%', '0%'], scale: [1, 1.03, 1] }}
+      transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+    />
+    <motion.div
+      className="absolute -right-[25%] -top-[40%] size-[85%] rounded-full"
+      style={{
+        background: 'radial-gradient(ellipse, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%)',
+      }}
+      animate={reduceMotion ? {} : { x: ['0%', '-6%', '0%'], y: ['0%', '5%', '0%'] }}
+      transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
+    />
+  </div>;
+}
+
 /**
  * "The Array" - the Hero-only 3D background (see SignalFieldScene.tsx for
  * the actual scene). This wrapper is what makes it safe to ship: reduced-
@@ -83,14 +107,14 @@ export function SignalBackground({
   const fallback = <GradientOrbFallback reduceMotion={reduceMotion} orbX={orbX} orbY={orbY} />;
 
   if (reduceMotion || !webglOk) {
-    return fallback;
+    return <>{fallback}<ContourFallback reduceMotion={reduceMotion} /></>;
   }
 
   return (
     <div ref={sceneRef} className="absolute inset-0" aria-hidden="true">
     {fallback}
-    <SceneErrorBoundary fallback={null}>
-      <Suspense fallback={null}>
+    <SceneErrorBoundary fallback={<ContourFallback reduceMotion={reduceMotion} />}>
+      <Suspense fallback={<ContourFallback reduceMotion={reduceMotion} />}>
         <SignalFieldScene reduceMotion={reduceMotion} paused={hidden || !inView} />
       </Suspense>
     </SceneErrorBoundary>
