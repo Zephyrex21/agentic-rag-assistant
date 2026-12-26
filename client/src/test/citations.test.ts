@@ -154,3 +154,18 @@ describe('plural / range citation groups (real regression: "(Sources 1-3)" rende
     expect(transformCitationsToLinks('(source 5)')).toBe('[5](citation:5)');
   });
 });
+
+
+describe('citation numeric safety', () => {
+  it('leaves unsafe integers literal rather than freezing in range expansion', () => {
+    const text = '(Sources 999999999999999999999-999999999999999999999)';
+    expect(transformCitationsToLinks(text)).toBe(text);
+    expect(parseAnswerSegments(text)).toEqual([{ type: 'text', content: text }]);
+  });
+  it('does not create links for zero or malformed values', () => {
+    expect(transformCitationsToLinks('(Source 0)')).toBe('(Source 0)');
+    expect(isCitationHref('citation:0')).toBeNull();
+    expect(isCitationHref('citation:1junk')).toBeNull();
+    expect(isCitationHref('citation:999999999999999999999')).toBeNull();
+  });
+});

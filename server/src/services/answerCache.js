@@ -1,3 +1,4 @@
+const { inspectCitations } = require('./citationIntegrity');
 const { createHash } = require('crypto');
 const documentStore = require('../db/documentStore');
 const embeddings = require('./embeddings');
@@ -42,7 +43,7 @@ async function getCorpusSignature({userId, documentIds}) {
   const scope = Array.isArray(documentIds) && documentIds.length ? new Set(documentIds) : null;
   const versions = docs.filter(d => d.status === 'ready' && (!scope || scope.has(d.id)))
     .map(d => [d.id, d.contentHash, d.processedAt, d.chunkCount]).sort((a,b) => a[0].localeCompare(b[0]));
-  return 'v2:' + createHash('sha256').update(JSON.stringify([buildDocSignature(documentIds), versions])).digest('hex');
+  return 'v3:' + createHash('sha256').update(JSON.stringify([buildDocSignature(documentIds), versions])).digest('hex');
 }
 
 // Numbers, and short alphanumeric/mixed-case tokens that look like an
@@ -122,7 +123,7 @@ async function lookup({ question, userId, documentIds, corpusSignature }) {
     // matching row is treated as a miss, not an error.
     if (!cached || cached.ownerKey !== ownerKey || cached.docSignature !== docSignature) return null;
     if (docSignature !== await getCorpusSignature({userId, documentIds})) return null;
-    if (!Array.isArray(cached.sources) || cached.sources.length === 0) return null;
+    if (!inspectCitations(cached.answer, cached.sources).valid) return null;
     if (!tokensMatch(question, cached.question)) return null;
 
     answerCacheStore.recordHit(cached.id).catch((err) => console.warn(`[answerCache] recordHit failed: ${err.message}`));
@@ -145,7 +146,7 @@ async function lookup({ question, userId, documentIds, corpusSignature }) {
 }
 
 /**
- * Stores a freshly-generated, already-verified-or-verification-not-in-use
+ * Stores a freshly-generated, explicitly verified
  * answer for future reuse. Deliberately fire-and-forget from every call
  * site (see rag.js) - never something worth delaying a response the
  * person is already reading over.
@@ -155,7 +156,7 @@ async function write({ question, answer, sources, userId, documentIds, corpusSig
   // talk, or a search that was skipped/found nothing) - caching it would
   // replay that non-answer for every future near-duplicate question, long
   // after whatever caused it is fixed.
-  if (!Array.isArray(sources) || sources.length === 0) return;
+  if (!inspectCitations(answer, sources).valid) return;
   try {
     const ownerKey = buildOwnerKey(userId);
     const docSignature = corpusSignature || await getCorpusSignature({userId, documentIds});

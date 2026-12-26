@@ -15,7 +15,7 @@ const CITATION_SCHEME = 'citation:';
 // "(Sources 1-3)" - both left literal unstyled "(Sources 1-3)" text in the
 // answer instead of badges. This matches the whole group so every number
 // inside it gets converted.
-// NOTE: server/src/services/rag.js keeps its own copy of this pattern (it
+// NOTE: server/src/services/citationIntegrity.js keeps its own copy of this pattern (it
 // decides which sources count as "cited") - keep the two in step.
 const CITATION_GROUP_RE = /\(Sources?\s+\d+(?:\s*(?:,|&|and|-|\u2013|\u2014|to)\s*(?:Sources?\s+)?\d+)*\)/gi;
 
@@ -34,8 +34,8 @@ function extractSourceNumbers(citationGroup: string): number[] {
       continue;
     }
     const end = parseInt(m[2], 10);
-    if (end >= start && end - start < MAX_CITATION_RANGE) {
-      for (let n = start; n <= end; n++) numbers.push(n);
+    if (Number.isSafeInteger(start) && Number.isSafeInteger(end) && end >= start && end - start < MAX_CITATION_RANGE) {
+      for (let offset = 0; offset <= end - start; offset++) numbers.push(start + offset);
     } else {
       numbers.push(start, end);
     }
@@ -63,8 +63,11 @@ export function parseAnswerSegments(answer: string): AnswerSegment[] {
     if (match.index > lastIndex) {
       segments.push({ type: 'text', content: answer.slice(lastIndex, match.index) });
     }
-    for (const num of extractSourceNumbers(match[0])) {
-      segments.push({ type: 'citation', sourceNumber: num });
+    const numbers = extractSourceNumbers(match[0]);
+    if (numbers.some(n => !Number.isSafeInteger(n) || n < 1)) {
+      segments.push({ type: 'text', content: match[0] });
+    } else {
+      for (const num of numbers) segments.push({ type: 'citation', sourceNumber: num });
     }
     lastIndex = regex.lastIndex;
   }
@@ -86,15 +89,17 @@ export function parseAnswerSegments(answer: string): AnswerSegment[] {
  * table cells) instead of the two approaches conflicting.
  */
 export function transformCitationsToLinks(answer: string): string {
-  return answer.replace(CITATION_GROUP_RE, (group) =>
-    extractSourceNumbers(group)
-      .map((n) => `[${n}](${CITATION_SCHEME}${n})`)
-      .join(' ')
-  );
+  return answer.replace(CITATION_GROUP_RE, (group) => {
+    const numbers = extractSourceNumbers(group);
+    if (numbers.some(n => !Number.isSafeInteger(n) || n < 1)) return group;
+    return numbers.map((n) => `[${n}](${CITATION_SCHEME}${n})`).join(' ');
+  });
 }
 
 export function isCitationHref(href: string | undefined): number | null {
   if (!href || !href.startsWith(CITATION_SCHEME)) return null;
-  const num = parseInt(href.slice(CITATION_SCHEME.length), 10);
-  return Number.isNaN(num) ? null : num;
+  const suffix = href.slice(CITATION_SCHEME.length);
+  if (!/^\d+$/.test(suffix)) return null;
+  const num = Number(suffix);
+  return Number.isSafeInteger(num) && num > 0 ? num : null;
 }

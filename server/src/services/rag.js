@@ -10,6 +10,7 @@ const { expandQuery } = require('./queryExpansion');
 const { dedupeChunks } = require('./dedup');
 const { rerank } = require('./reranker');
 const { verifyAnswer } = require('./selfVerification');
+const { extractCitedSourceNumbers, expandCitationGroup } = require('./citationIntegrity');
 const { generateAnswerStream, generateAnswer, fitAnswerContext } = require('./llm');
 const { buildTrace, buildAgenticTrace } = require('./traceBuilder');
 const answerCache = require('./answerCache');
@@ -143,51 +144,6 @@ const NO_INFO_ANSWER =
   "I don't have enough relevant information in the uploaded documents to answer that. Try rephrasing, or upload a document that covers this topic.";
 
 const EXCERPT_LENGTH = 200;
-
-// A whole citation group. Accepts the shapes the generation prompt asks for -
-// "(Source 1)" and "(Source 1, Source 3)" - plus variants models produce
-// anyway: "(Sources 1, 2)", "(Sources 1 and 2)", "(Sources 1-3)" (also with an
-// en/em dash or "to"). Before this, "(Sources 1-3)" matched nothing, so those
-// sources were never counted as cited (and the client never made badges).
-// NOTE: client/src/lib/citations.ts keeps its own copy of this pattern.
-const CITATION_GROUP_RE = /\(Sources?\s+\d+(?:\s*(?:,|&|and|-|\u2013|\u2014|to)\s*(?:Sources?\s+)?\d+)*\)/i;
-
-// A range like 1-3 expands to 1,2,3. Capped so a malformed "(Sources 1-999)"
-// can never flood the result with hundreds of numbers.
-const MAX_CITATION_RANGE = 12;
-
-/** Turns one matched citation group into the source numbers it names. */
-function expandCitationGroup(group) {
-  const numbers = [];
-  const re = /(\d+)(?:\s*(?:-|\u2013|\u2014|\bto\b)\s*(?:Sources?\s+)?(\d+))?/gi;
-  let m;
-  // eslint-disable-next-line no-cond-assign
-  while ((m = re.exec(group)) !== null) {
-    const start = parseInt(m[1], 10);
-    if (m[2] === undefined) {
-      numbers.push(start);
-      continue;
-    }
-    const end = parseInt(m[2], 10);
-    if (end >= start && end - start < MAX_CITATION_RANGE) {
-      for (let n = start; n <= end; n++) numbers.push(n);
-    } else {
-      numbers.push(start, end);
-    }
-  }
-  return numbers;
-}
-
-function extractCitedSourceNumbers(answerText) {
-  const cited = new Set();
-  const groupRegex = new RegExp(CITATION_GROUP_RE.source, 'gi');
-  let groupMatch;
-  // eslint-disable-next-line no-cond-assign
-  while ((groupMatch = groupRegex.exec(answerText)) !== null) {
-    for (const n of expandCitationGroup(groupMatch[0])) cited.add(n);
-  }
-  return cited;
-}
 
 /**
  * Runs vector search (always) and keyword search (if hybrid enabled) for a
@@ -773,11 +729,8 @@ async function* retrieveAndAnswerStream(question, options = {}) {
             cacheHit: true,
           }
         : null;
-      // Cached answers were already verified (or verification was disabled
-      // entirely, in which case `true` here is exactly as meaningful as it
-      // was the first time this answer was generated) before ever being
-      // written - see the two write() call sites below - so there is
-      // nothing left to check in the background this time.
+      // Cache entries have passed the current verification policy, including
+      // citation integrity. No background check is needed for a hit.
       yield { type: 'done', answer: cacheHit.answer, sources: cacheHit.sources, verified: true, wasRevised: false, trace };
       return;
     }

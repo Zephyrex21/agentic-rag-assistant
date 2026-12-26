@@ -81,8 +81,8 @@ test('lookup - a confident match returns the cached answer and scopes the Pineco
   t.mock.method(answerCacheStore, 'findById', async (id) => ({
     id, ownerKey:'user-1', docSignature:signature,
     question: 'What is this document about?',
-    answer: 'It is about fuzzy logic tuning.',
-    sources: [{ number: 1, documentName: 'paper.pdf' }],
+    answer: 'It is about fuzzy logic tuning. (Source 1)',
+    sources: [{ sourceNumber: 1, filename: 'paper.pdf' }],
     hitCount: 2,
     createdAt: '2026-01-01T00:00:00Z',
   }));
@@ -90,7 +90,7 @@ test('lookup - a confident match returns the cached answer and scopes the Pineco
 
   const result = await answerCache.lookup({ question: 'What is this document about?', userId: 'user-1', documentIds: ['doc-a'] });
   assert.ok(result);
-  assert.strictEqual(result.answer, 'It is about fuzzy logic tuning.');
+  assert.strictEqual(result.answer, 'It is about fuzzy logic tuning. (Source 1)');
   assert.strictEqual(result.similarity, 0.97);
   assert.strictEqual(result.hitCount, 3); // cached.hitCount (2) + 1 for this hit
   assert.deepStrictEqual(capturedFilter, { ownerKey: { $eq: 'user-1' }, docSignature: { $eq: signature } });
@@ -128,6 +128,7 @@ test('lookup - a dangling Pinecone match (no matching Postgres row) is treated a
 });
 
 test('lookup - never throws even if a dependency does (a cache failure must never block a real answer)', async (t) => {
+  mockEmbedOne(t);
   t.mock.method(embeddings, 'embedOne', async () => {
     throw new Error('Jina is down');
   });
@@ -154,8 +155,8 @@ test('write - inserts the Postgres row first, then upserts a Pinecone vector usi
 
   await answerCache.write({
     question: 'What is this about?',
-    answer: 'It is about X.',
-    sources: [{ number: 1 }],
+    answer: 'It is about X. (Source 1)',
+    sources: [{ sourceNumber: 1 }],
     userId: 'user-1',
     documentIds: ['doc-a', 'doc-b'],
   });
@@ -183,7 +184,7 @@ test('write - never throws even if a dependency does (caching is best-effort, ne
 // --- Regression: zero-source answers must never be cached or served ---
 // Real bug: the planner skipped the search for "tell me about this
 // document", producing a zero-source "I don't have any documents" answer.
-// verifyAnswer passes any answer with no sources, so it was written to the
+// the old verifier passed answers without sources, so they were written to the
 // cache and then replayed for every later near-identical question - even
 // after the planner itself behaved.
 
@@ -226,4 +227,30 @@ test('ready corpus fingerprint changes on deletion or replacement', async t => {
   docs = [];
   assert.notStrictEqual(first,replaced);
   assert.notStrictEqual(replaced,await answerCache.getCorpusSignature({userId:'u'}));
+});
+
+test('write - ignores uncited and invalidly cited answers', async t => {
+  mockEmbedOne(t);
+  const insert = t.mock.method(answerCacheStore, 'insert', async () => 'unused');
+  const upsert = t.mock.method(pinecone, 'upsertVectors', async () => {});
+  for (const answer of ['An uncited claim.', 'An invalid claim (Source 2).']) {
+    await answerCache.write({ question: 'What?', answer, sources: [{sourceNumber:1}], userId: 'user-1' });
+  }
+  assert.equal(insert.mock.callCount(), 0);
+  assert.equal(upsert.mock.callCount(), 0);
+});
+
+test('lookup - rejects an invalid citation despite a matching current corpus and high similarity', async t => {
+  mockEmbedOne(t);
+  const signature = await answerCache.getCorpusSignature({userId:'user-1',documentIds:['doc-a']});
+  assert.match(signature, /^v3:/);
+  t.mock.method(pinecone, 'queryVectors', async () => [{ id: 'cache-1', score: 0.99 }]);
+  t.mock.method(answerCacheStore, 'findById', async () => ({
+    id: 'cache-1', ownerKey: 'user-1', docSignature: signature,
+    question: 'What?', answer: 'A claim (Source 2).',
+    sources: [{sourceNumber:1}], hitCount: 1
+  }));
+  const hit = t.mock.method(answerCacheStore, 'recordHit', async () => {});
+  assert.equal(await answerCache.lookup({question:'What?',userId:'user-1',documentIds:['doc-a']}), null);
+  assert.equal(hit.mock.callCount(), 0);
 });
