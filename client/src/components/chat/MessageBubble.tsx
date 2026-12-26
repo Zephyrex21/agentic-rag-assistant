@@ -129,7 +129,12 @@ function StreamingCursor() {
  * revision attempt (honest, not alarmist).
  */
 function VerificationBadge({ verified, wasRevised }: { verified?: boolean | null; wasRevised?: boolean }) {
-  if (!wasRevised) return null;
+  if (!wasRevised) {
+    if (verified === true) return <span className="flex items-center gap-1 text-xs text-accent"><ShieldCheck size={12} /> Source check passed</span>;
+    if (verified === false) return <span className="flex items-center gap-1 text-xs text-highlight"><ShieldAlert size={12} /> Source check flagged concerns</span>;
+    if (verified === null) return <span className="text-xs text-ink-muted">Source check not finalized</span>;
+    return null;
+  }
 
   if (verified) {
     return (

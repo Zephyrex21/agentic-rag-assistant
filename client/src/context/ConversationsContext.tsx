@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -82,6 +83,9 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
   const [threadLoading, setThreadLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const selectionRef = useRef(0);
+  const activeIdRef = useRef<string | null>(null);
+  const generationRef = useRef<string | null>(null);
   // Which documents each conversation is scoped to. Empty array = search
   // everything (the old, buggy default behavior). This is what actually
   // fixes "the assistant answered from the wrong document" - explicit scope
@@ -133,24 +137,32 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
   }, [conversationsLoading]);
 
   const selectConversation = useCallback(async (id: string) => {
+    const selection = ++selectionRef.current;
+    activeIdRef.current = id;
     setActiveConversationId(id);
+    setActiveConversation(null);
     setThreadLoading(true);
     setSendError(null);
     try {
       const detail = await getConversation(id);
-      setActiveConversation(detail);
+      if (selection === selectionRef.current) setActiveConversation(detail);
     } catch {
-      setActiveConversation(null);
+      if (selection === selectionRef.current) setActiveConversation(null);
     } finally {
-      setThreadLoading(false);
+      if (selection === selectionRef.current) setThreadLoading(false);
     }
   }, []);
 
   const createConversation = useCallback(async () => {
+    const selection = ++selectionRef.current;
     const { conversationId, title } = await apiCreateConversation();
     const newConvo: ConversationSummary = { id: conversationId, title, updatedAt: new Date().toISOString() };
     setConversations((prev) => [newConvo, ...prev]);
+    if (selection !== selectionRef.current) return;
+    activeIdRef.current = conversationId;
     setActiveConversationId(conversationId);
+    setThreadLoading(false);
+    setSendError(null);
     setActiveConversation({ ...newConvo, createdAt: newConvo.updatedAt, messages: [] });
   }, []);
 
@@ -166,7 +178,9 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
 
   const sendMessage = useCallback(
     async (question: string) => {
-      if (!activeConversationId) return;
+      if (!activeConversationId || generationRef.current || activeIdRef.current !== activeConversationId || threadLoading) return;
+      const conversationId = activeConversationId;
+      const selectionAtSend = selectionRef.current;
       setSendError(null);
 
       const optimisticUserMessage: Message = {
@@ -177,6 +191,17 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
       };
 
       const streamingId = makeId();
+      generationRef.current = streamingId;
+      let completed = false;
+      const finishGeneration = () => {
+        if (generationRef.current === streamingId) {
+          generationRef.current = null;
+          setSending(false);
+        }
+      };
+      const isCurrent = () => activeIdRef.current === conversationId;
+      const belongsTo = (detail: ConversationDetail | null) => detail?.id === conversationId;
+      const rollback = () => setActiveConversation(prev => prev && belongsTo(prev) ? { ...prev, messages: prev.messages.filter(m => m.id !== optimisticUserMessage.id && m.id !== streamingId) } : prev);
       const streamingPlaceholder: Message = {
         id: streamingId,
         role: 'assistant',
@@ -187,7 +212,7 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
       };
 
       setActiveConversation((prev) =>
-        prev ? { ...prev, messages: [...prev.messages, optimisticUserMessage, streamingPlaceholder] } : prev
+        prev && belongsTo(prev) ? { ...prev, messages: [...prev.messages, optimisticUserMessage, streamingPlaceholder] } : prev
       );
       setSending(true);
 
@@ -202,12 +227,12 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
 
       const updateMessage = (id: string, updates: Partial<Message>) => {
         setActiveConversation((prev) =>
-          prev ? { ...prev, messages: prev.messages.map((m) => (m.id === id ? { ...m, ...updates } : m)) } : prev
+          prev && belongsTo(prev) ? { ...prev, messages: prev.messages.map((m) => (m.id === id ? { ...m, ...updates } : m)) } : prev
         );
       };
 
       try {
-        await sendMessageStream(activeConversationId, question, documentIds, {
+        await sendMessageStream(conversationId, question, documentIds, {
           onSources: (sources) => {
             // Sources arriving is the signal that retrieval finished and
             // generation is starting - transition the UI from "searching" to
@@ -216,7 +241,7 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
           },
           onChunk: (text) => {
             setActiveConversation((prev) =>
-              prev
+              prev && belongsTo(prev)
                 ? {
                     ...prev,
                     messages: prev.messages.map((m) =>
@@ -234,6 +259,7 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
             // dismissible suggestion later, never block anything or change
             // what's already showing here - so sending unblocks HERE, not
             // when the whole request eventually finishes.
+            completed = true;
             resolvedId = result.messageId || streamingId;
             updateMessage(streamingId, {
               id: resolvedId,
@@ -251,7 +277,17 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
               setGuestQueriesRemaining(result.guestQueriesRemaining);
             }
             refreshList();
-            setSending(false);
+            finishGeneration();
+            // If the user left and returned mid-stream, reload persisted messages
+            // without overwriting a newer generation or a different thread.
+            if (isCurrent() && selectionRef.current !== selectionAtSend) {
+              const selection = selectionRef.current;
+              void getConversation(conversationId).then(detail => {
+                if (selectionRef.current === selection && isCurrent() && !generationRef.current) {
+                  setActiveConversation(prev => prev?.messages.some(m => m.id === resolvedId) ? prev : detail);
+                }
+              }).catch(() => {});
+            }
           },
           onVerified: (result) => {
             updateMessage(result.messageId || resolvedId, { verified: result.verified, pipelineTrace: result.trace });
@@ -268,35 +304,24 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
             });
           },
           onError: (message) => {
-            setSendError(message);
-            setSending(false);
-            // Roll back both the optimistic user message and the streaming
-            // placeholder since the round-trip failed.
-            setActiveConversation((prev) =>
-              prev
-                ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticUserMessage.id && m.id !== streamingId) }
-                : prev
-            );
+            if (completed) return;
+            if (isCurrent()) setSendError(message);
+            rollback();
+            finishGeneration();
           },
         });
       } catch (err) {
-        setSendError(friendlyErrorMessage(err, 'Something went wrong sending that. Please try again.'));
-        setSending(false);
-        setActiveConversation((prev) =>
-          prev
-            ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticUserMessage.id && m.id !== streamingId) }
-            : prev
-        );
+        if (!completed) {
+          if (isCurrent()) setSendError(friendlyErrorMessage(err, 'Something went wrong sending that. Please try again.'));
+          rollback();
+        }
       } finally {
-        // Safety net only - the success/error paths above already clear
-        // `sending` as soon as the person's own answer is ready, well
-        // before this promise resolves (it stays pending in the
-        // background through verification). This just guards against any
-        // path that somehow reaches here without having cleared it yet.
-        setSending(false);
+        // An older verification stream may finish while a newer answer is
+        // generating. Only the owner of the current generation can unlock it.
+        finishGeneration();
       }
     },
-    [activeConversationId, refreshList, scopeByConversation, setGuestQueriesRemaining]
+    [activeConversationId, refreshList, scopeByConversation, setGuestQueriesRemaining, threadLoading]
   );
 
   const dismissRevision = useCallback((messageId: string) => {
@@ -356,6 +381,10 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
       const previous = conversations;
       setConversations((prev) => prev.filter((c) => c.id !== id));
       if (activeConversationId === id) {
+        ++selectionRef.current;
+        activeIdRef.current = null;
+        setThreadLoading(false);
+        setSendError(null);
         setActiveConversationId(null);
         setActiveConversation(null);
       }

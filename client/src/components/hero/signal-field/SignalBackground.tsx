@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { motion, type MotionValue } from 'framer-motion';
 import { SceneErrorBoundary } from './SceneErrorBoundary';
 
@@ -9,7 +9,7 @@ const SignalFieldScene = lazy(() =>
 function supportsWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
-    return Boolean(window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')));
+    return Boolean(window.WebGLRenderingContext && (canvas.getContext('webgl2')));
   } catch {
     return false;
   }
@@ -58,15 +58,24 @@ export function SignalBackground({
   orbX: MotionValue<string> | number;
   orbY: MotionValue<string> | number;
 }) {
-  const [webglOk, setWebglOk] = useState(true);
+  const [webglOk, setWebglOk] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [inView, setInView] = useState(true);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sceneRef.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(sceneRef.current);
+    return () => observer.disconnect();
+  }, [webglOk, reduceMotion]);
 
   useEffect(() => {
-    setWebglOk(supportsWebGL());
-  }, []);
+    if (!reduceMotion) setWebglOk(supportsWebGL());
+  }, [reduceMotion]);
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden);
+    onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
@@ -78,10 +87,13 @@ export function SignalBackground({
   }
 
   return (
-    <SceneErrorBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
-        <SignalFieldScene reduceMotion={reduceMotion} paused={hidden} />
+    <div ref={sceneRef} className="absolute inset-0" aria-hidden="true">
+    {fallback}
+    <SceneErrorBoundary fallback={null}>
+      <Suspense fallback={null}>
+        <SignalFieldScene reduceMotion={reduceMotion} paused={hidden || !inView} />
       </Suspense>
     </SceneErrorBoundary>
+    </div>
   );
 }

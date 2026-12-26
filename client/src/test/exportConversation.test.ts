@@ -110,7 +110,7 @@ describe('conversationToMarkdown', () => {
         ],
       })
     );
-    expect(revisedOk).toContain('automatically revised for accuracy');
+    expect(revisedOk).toContain('revised answer was accepted');
     expect(revisedUnresolved).toContain('may not be fully supported');
   });
 

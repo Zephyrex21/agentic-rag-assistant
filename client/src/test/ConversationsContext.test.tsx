@@ -20,7 +20,7 @@ vi.mock('../lib/api', () => ({
   getMe: vi.fn(async () => ({ user: null, guestQueriesRemaining: null, guestQueryLimit: null })),
   listConversations: vi.fn(async () => ({ conversations: [] })),
   createConversation: vi.fn(async () => ({ conversationId: 'c1', title: 'New conversation' })),
-  getConversation: vi.fn(async () => ({ id: 'c1', title: 'New conversation', createdAt: '', messages: [] })),
+  getConversation: vi.fn(async (id: string) => ({ id, title: 'New conversation', createdAt: '', messages: [] })),
   deleteConversation: vi.fn(async () => ({ success: true })),
   applyRevision: vi.fn(async () => ({})),
   sendMessageStream: vi.fn((_conversationId: string, _question: string, _documentIds: string[] | undefined, callbacks: StreamCallbacks) => {
@@ -35,11 +35,14 @@ vi.mock('../lib/api', () => ({
 }));
 
 function TestHarness() {
-  const { activeConversationId, sending, createConversation, selectConversation, sendMessage } = useConversations();
+  const { activeConversationId, activeConversation, sendError, sending, createConversation, selectConversation, sendMessage } = useConversations();
   return (
     <div>
       <button onClick={() => createConversation()}>create</button>
       <button onClick={() => selectConversation('c1')}>select</button>
+      <button onClick={() => selectConversation('c2')}>select other</button>
+      <span data-testid="thread-id">{activeConversation?.id ?? 'none'}</span>
+      <span data-testid="send-error">{sendError ?? ''}</span>
       <button onClick={() => sendMessage('What is this about?')} disabled={sending}>
         send
       </button>
@@ -108,5 +111,41 @@ describe('ConversationsContext - sending unblocks at done, not at stream close',
     await waitFor(() => expect(screen.getByTestId('sending-state')).toHaveTextContent('idle'));
 
     resolveStream?.();
+  });
+});
+describe('ConversationsContext - overlapping streams and navigation', () => {
+  it('does not let an older verification stream unlock a newer generation', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestHarness />);
+    await user.click(screen.getByText('create'));
+    await waitFor(() => expect(screen.getByTestId('thread-id')).toHaveTextContent('c1'));
+    await user.click(screen.getByText('send'));
+    const firstCallbacks = capturedCallbacks;
+    const firstResolve = resolveStream;
+    act(() => firstCallbacks?.onDone?.({ messageId: 'm1', answer: 'First answer', sources: [], verified: null, wasRevised: false }));
+    await waitFor(() => expect(screen.getByText('send')).not.toBeDisabled());
+    await user.click(screen.getByText('send'));
+    const secondCallbacks = capturedCallbacks;
+    const secondResolve = resolveStream;
+    await act(async () => { firstResolve?.(); });
+    expect(screen.getByTestId('sending-state')).toHaveTextContent('sending');
+    act(() => secondCallbacks?.onDone?.({ messageId: 'm2', answer: 'Second answer', sources: [], verified: null, wasRevised: false }));
+    await act(async () => { secondResolve?.(); });
+    expect(screen.getByTestId('sending-state')).toHaveTextContent('idle');
+  });
+
+  it('keeps a late error from a previous thread out of the current conversation', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestHarness />);
+    await user.click(screen.getByText('create'));
+    await waitFor(() => expect(screen.getByTestId('thread-id')).toHaveTextContent('c1'));
+    await user.click(screen.getByText('send'));
+    const callbacks = capturedCallbacks;
+    await user.click(screen.getByText('select other'));
+    await waitFor(() => expect(screen.getByTestId('thread-id')).toHaveTextContent('c2'));
+    act(() => callbacks?.onError?.('Old thread error'));
+    await act(async () => { resolveStream?.(); });
+    expect(screen.getByTestId('send-error')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('thread-id')).toHaveTextContent('c2');
   });
 });

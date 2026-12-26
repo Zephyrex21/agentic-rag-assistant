@@ -17,6 +17,7 @@ import {
   ListTree,
   MessageCircle,
   Zap,
+  Copy,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { PipelineTrace, TraceStage, TraceChunkRef, AgentStep } from '../../lib/types';
@@ -397,6 +398,13 @@ function StageRow({ stage, totalMs, isLast }: { stage: TraceStage; totalMs: numb
 
 export function PipelineInspectorTrigger({ trace }: { trace: PipelineTrace }) {
   const [open, setOpen] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
+  async function copyTrace() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ schemaVersion: 1, trace }, null, 2));
+      setCopyStatus('Trace copied');
+    } catch { setCopyStatus('Could not copy trace'); }
+  }
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -467,6 +475,10 @@ export function PipelineInspectorTrigger({ trace }: { trace: PipelineTrace }) {
 
                   <div className="my-4 h-px w-full" style={{ background: 'var(--border-color)' }} />
 
+                  <div className="mb-3 flex items-center justify-end gap-2">
+                    <span role="status" className="text-xs text-ink-muted">{copyStatus}</span>
+                    <button type="button" onClick={copyTrace} className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink cursor-pointer"><Copy size={13} /> Copy trace JSON</button>
+                  </div>
                   <SummaryStrip trace={trace} />
                   <DurationWaterfall trace={trace} />
 

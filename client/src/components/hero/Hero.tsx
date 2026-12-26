@@ -97,7 +97,7 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
               region as the viewport resizes. */}
           <div
             className="absolute inset-0"
-            style={{ background: 'radial-gradient(ellipse 60% 45% at 50% 42%, var(--bg) 0%, transparent 70%)' }}
+            style={{ background: 'radial-gradient(ellipse 48% 56% at 50% 52%, color-mix(in srgb, var(--bg) 95%, transparent) 8%, color-mix(in srgb, var(--bg) 76%, transparent) 48%, transparent 100%)' }}
           />
         </div>
 
@@ -141,7 +141,7 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
 
             <motion.p
               variants={item}
-              className="max-w-lg text-balance text-lg leading-relaxed text-ink-muted"
+              className="max-w-xl text-balance text-lg leading-relaxed text-ink-muted"
             >
               Explore your knowledge base with an AI assistant that searches, ranks and cites relevant passages. Inspect the evidence behind an answer and review suggested corrections.
             </motion.p>

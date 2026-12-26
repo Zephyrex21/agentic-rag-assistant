@@ -14,10 +14,16 @@ function formatMessage(m: Message): string {
 
   if (m.wasRevised) {
     block += m.verified
-      ? '\n\n*(This answer was automatically revised for accuracy after a self-check.)*'
+      ? '\n\n*(A revised answer was accepted after a source check.)*'
       : '\n\n*(This answer may not be fully supported by the sources - flagged by self-verification.)*';
   }
 
+  if (m.role === 'assistant' && !m.wasRevised) {
+    if (m.verified === true) block += '\n\n*(Source check passed.)*';
+    else if (m.verified === false) block += '\n\n*(Source check flagged concerns.)*';
+    else if (m.verified === null) block += '\n\n*(Source check not finalized.)*';
+    if (m.isStreaming) block += '\n\n*(Partial answer; generation in progress at export.)*';
+  }
   return block;
 }
 

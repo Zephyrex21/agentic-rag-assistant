@@ -69,8 +69,9 @@ describe('MessageBubble', () => {
     expect(screen.getByText(/may not be fully supported/i)).toBeInTheDocument();
   });
 
-  it('shows no verification badge at all when the answer was never revised', () => {
+  it('shows a passed source check without claiming an accepted revision', () => {
     render(<MessageBubble message={makeMessage({ wasRevised: false, verified: true })} />);
+    expect(screen.getByText('Source check passed')).toBeInTheDocument();
     expect(screen.queryByText(/revised for accuracy/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/may not be fully supported/i)).not.toBeInTheDocument();
   });
