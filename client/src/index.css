@@ -131,10 +131,10 @@
   --surface-raised: #f7f9fa;
   --ink: #12181f;
   --ink-muted: #667080;
-  --accent: #0ea894;
-  --accent-2: #14c4ac;
+  --accent: #087c70;
+  --accent-2: #087f75;
   --accent-ink: #f5fffd;
-  --highlight: #c97a2e;
+  --highlight: #99571c;
   --highlight-2: #e0954a;
   --highlight-ink: #fff8ef;
   --border-color: #dde2e7;
@@ -362,3 +362,8 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-ink-muted);
 }
+
+/* Phase 3: keyboard focus and predictable motion across both themes. */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.signal-theme { scrollbar-color: color-mix(in srgb, var(--ink-muted) 35%, transparent) transparent; scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }

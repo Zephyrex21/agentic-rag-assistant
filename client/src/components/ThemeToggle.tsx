@@ -11,6 +11,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
+      title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
       aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
       className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-ink transition-colors hover:bg-surface-raised cursor-pointer"
     >

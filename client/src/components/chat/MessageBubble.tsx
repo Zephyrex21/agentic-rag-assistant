@@ -1,5 +1,5 @@
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Sparkles, Search, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ChevronDown, Sparkles, Search, ShieldCheck, ShieldAlert, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { AnswerText } from '../citations/AnswerText';
 import { CitationBadge } from '../citations/CitationBadge';
@@ -20,7 +20,7 @@ export function MessageBubble({ message }: { message: Message }) {
         className="flex justify-end"
       >
         <div
-          className="max-w-[80%] rounded-2xl rounded-br-md px-4 py-2.5 text-[15px] text-accent-ink"
+          className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2.5 text-[15px] text-accent-ink"
           style={{
             background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
             boxShadow:
@@ -54,7 +54,7 @@ export function MessageBubble({ message }: { message: Message }) {
       >
         <Sparkles size={13} />
       </div>
-      <div className="min-w-0 max-w-[85%] flex-1">
+      <div className="min-w-0 flex-1 sm:max-w-[90%]">
         <>
           {showSearching ? (
             <div key="searching">
@@ -67,7 +67,8 @@ export function MessageBubble({ message }: { message: Message }) {
               {!message.isStreaming && (
                 <>
                   <div className="mt-2 flex flex-wrap items-center gap-3">
-                    {sources.length > 0 && <SourcesSummary citedCount={cited.length} uncited={uncited} />}
+                    {sources.length > 0 && <SourcesSummary cited={cited} uncited={uncited} />}
+                    {message.content && <CopyAnswer content={message.content} />}
                     <VerificationBadge verified={message.verified} wasRevised={message.wasRevised} />
                     {message.pipelineTrace && <PipelineInspectorTrigger trace={message.pipelineTrace} />}
                   </div>
@@ -163,45 +164,32 @@ function VerificationBadge({ verified, wasRevised }: { verified?: boolean | null
   );
 }
 
-function SourcesSummary({ citedCount, uncited }: { citedCount: number; uncited: Message['sources'] }) {
-  const [open, setOpen] = useState(false);
-  const uncitedList = uncited || [];
-  if (citedCount === 0 && uncitedList.length === 0) return null;
+function CopyAnswer({ content }: { content: string }) {
+  const [status, setStatus] = useState('');
+  async function copy() {
+    try { await navigator.clipboard.writeText(content); setStatus('Copied'); }
+    catch { setStatus('Could not copy'); }
+  }
+  return <div className="flex items-center gap-1"><button type="button" onClick={copy} aria-label="Copy answer" className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"><Copy size={13} /> Copy</button><span role="status" className="text-xs text-ink-muted">{status}</span></div>;
+}
 
+function SourcesSummary({ cited, uncited }: { cited: NonNullable<Message['sources']>; uncited: NonNullable<Message['sources']> }) {
+  const [open, setOpen] = useState(false);
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        disabled={uncitedList.length === 0}
-        className="flex items-center gap-1 text-xs text-ink-muted disabled:cursor-default cursor-pointer"
-      >
-        {citedCount > 0 && <span>{citedCount} source{citedCount !== 1 ? 's' : ''} used</span>}
-        {uncitedList.length > 0 && (
-          <>
-            {citedCount > 0 && <span>·</span>}
-            <span>{uncitedList.length} more considered</span>
-            <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }} className="flex">
-              <ChevronDown size={11} />
-            </motion.span>
-          </>
-        )}
+    <div className="min-w-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer">
+        {cited.length > 0 && <span>{cited.length} source{cited.length !== 1 ? 's' : ''} used</span>}
+        {uncited.length > 0 && <span>{cited.length > 0 ? '· ' : ''}{uncited.length} more considered</span>}
+        <ChevronDown size={13} className={open ? 'rotate-180' : ''} />
       </button>
-      <AnimatePresence>
-        {open && uncitedList.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-1.5 flex flex-wrap items-center gap-1 overflow-hidden"
-          >
-            {uncitedList.map((s) => (
-              <CitationBadge key={s.sourceNumber} source={s} />
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {open && <div className="mt-2 grid gap-2 rounded-xl border border-border bg-surface p-3">
+        {[{ label: 'Cited in answer', sources: cited }, { label: 'Retrieved for context', sources: uncited }].filter(group => group.sources.length > 0).map(group => (
+          <div key={group.label} className="min-w-0">
+            <p className="mb-1 text-[11px] font-semibold text-ink-muted">{group.label}</p>
+            {group.sources.map(source => <div key={source.sourceNumber} className="flex items-center gap-2 py-1"><CitationBadge source={source} animate={false} /><span className="min-w-0 break-all text-xs text-ink">{source.filename}</span></div>)}
+          </div>
+        ))}
+      </div>}
+    </div>
   );
 }

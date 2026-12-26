@@ -81,11 +81,8 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
 
   return (
     <div className="relative flex flex-col">
-      {/* Confined to exactly the first viewport (h-svh, not min-h-svh) so
-          the 3D signal-field background below doesn't stretch across the
-          new FeaturesSection that now follows it - the scene is meant to
-          fill one screen, not the whole scrollable page. */}
-      <div className="relative flex h-svh flex-col overflow-hidden">
+      {/* Scene stays confined to the hero, even on short screens. */}
+      <div className="relative flex min-h-svh flex-col overflow-hidden">
         {/* "The Array" - a 3D signal-field background (see signal-field/) that
             falls back to the original 2D orb under reduced-motion, no WebGL,
             or any runtime error. Hero-only, deliberately - see
@@ -117,10 +114,10 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
             <LogoMark size={18} />
             RAG Assistant
           </span>
-          <ThemeToggle />
+          <div className="flex items-center gap-4 sm:gap-6"><a href="#features" className="hidden text-sm font-medium text-ink-muted hover:text-ink sm:inline">How it works</a><ThemeToggle /></div>
         </header>
 
-        <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-16 text-center sm:py-24">
           <motion.div
             variants={container}
             initial="hidden"
@@ -136,19 +133,17 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
 
             <motion.h1
               variants={item}
-              className="font-serif text-5xl leading-[1.08] tracking-tight text-ink sm:text-6xl"
+              className="font-serif text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.04] tracking-tight text-ink"
             >
-              Ask your documents anything.
-              <br className="hidden sm:block" /> Verify every answer.
+              Ask your documents.
+              <br /> <span className="text-accent">See the evidence.</span>
             </motion.h1>
 
             <motion.p
               variants={item}
               className="max-w-lg text-balance text-lg leading-relaxed text-ink-muted"
             >
-              A tool-calling agent plans its own retrieval, fuses hybrid vector + keyword search, reranks
-              with an LLM, and checks each claim against source before you ever see it — so every answer
-              traces back to an exact citation, not a guess.
+              Explore your knowledge base with an AI assistant that searches, ranks and cites relevant passages. Inspect the evidence behind an answer and review suggested corrections.
             </motion.p>
 
             <motion.div variants={item}>
@@ -180,10 +175,9 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.9 }}
-            className="pointer-events-none absolute bottom-8 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1.5 text-ink-muted sm:flex"
+            className="absolute bottom-1 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1.5 text-ink-muted sm:flex"
           >
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em]">How it works</span>
-            <ChevronDown size={14} className="animate-bounce" />
+            <a href="#features" className="flex flex-col items-center gap-1 text-xs hover:text-ink">How it works <ChevronDown size={14} /></a>
           </motion.div>
         </main>
 
@@ -194,7 +188,7 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
         </footer>
       </div>
 
-      <FeaturesSection />
+      <FeaturesSection onEnter={onEnter} />
       <Footer />
     </div>
   );

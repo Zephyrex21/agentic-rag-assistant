@@ -158,3 +158,26 @@ describe('MessageBubble - revision suggestions', () => {
     expect(screen.queryByText('Suggested improvement')).not.toBeInTheDocument();
   });
 });
+
+describe('MessageBubble - evidence controls', () => {
+  it('expands cited sources even when no unused sources exist', async () => {
+    const user = userEvent.setup();
+    render(<MessageBubble message={makeMessage({
+      sources: [{ sourceNumber: 1, cited: true, documentId: 'd1', filename: 'evidence.md', chunkIndex: 0, excerpt: 'Evidence', fullText: 'Evidence', relevanceScore: 0.9 }],
+    })} />);
+    const summary = screen.getByRole('button', { name: /1 source used/i });
+    await user.click(summary);
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('evidence.md')).toBeInTheDocument();
+    await user.click(summary);
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('evidence.md')).not.toBeInTheDocument();
+  });
+
+  it('offers copy only after streaming has finished', () => {
+    const { rerender } = render(<MessageBubble message={makeMessage({ isStreaming: true })} />);
+    expect(screen.queryByRole('button', { name: 'Copy answer' })).not.toBeInTheDocument();
+    rerender(<MessageBubble message={makeMessage({ isStreaming: false })} />);
+    expect(screen.getByRole('button', { name: 'Copy answer' })).toBeInTheDocument();
+  });
+});
