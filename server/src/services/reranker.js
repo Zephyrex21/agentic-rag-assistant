@@ -1,3 +1,4 @@
+const { isCrossDocument } = require('./evidenceCoverage');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
@@ -33,7 +34,7 @@ include any passage that describes the subject, its purpose, or its main feature
 part of a fuller answer. Reserve an empty result for when the passages are genuinely about a different
 topic entirely, not just partial or high-level relative to the question.
 
-${list}
+${isCrossDocument(question) ? 'For comparisons, include topically relevant partial evidence from each distinct side/document when available; do not select unrelated passages merely for variety.\n\n' : ''}${list}
 
 Respond with ONLY a JSON array of the relevant passage numbers, ordered from most to least relevant. Maximum 6 numbers. If none are relevant, respond with an empty array [].
 Example format: [3, 1, 7]
@@ -47,21 +48,24 @@ JSON array:`;
  * robustness (malformed JSON, out-of-range indices, non-array output) can
  * be unit tested without hitting the network.
  */
+function unrankedFallback(candidates, topK) {
+  return [...candidates].sort((a,b) => (b.rrfScore ?? 0) - (a.rrfScore ?? 0)).slice(0, topK);
+}
 function parseRerankResponse(raw, candidates, topK) {
   const jsonMatch = (raw || '').match(/\[[\d,\s]*\]/);
   if (!jsonMatch) {
-    return candidates.slice(0, topK);
+    return unrankedFallback(candidates, topK);
   }
 
   let indices;
   try {
     indices = JSON.parse(jsonMatch[0]);
   } catch {
-    return candidates.slice(0, topK);
+    return unrankedFallback(candidates, topK);
   }
 
   if (!Array.isArray(indices)) {
-    return candidates.slice(0, topK);
+    return unrankedFallback(candidates, topK);
   }
 
   return indices
@@ -89,7 +93,7 @@ async function rerank(question, candidates, topK = 5) {
 
   try {
     while (candidates.length > 1 && estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) candidates = candidates.slice(0,-1);
-    if (estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) return candidates.slice(0,topK);
+    if (estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) return unrankedFallback(candidates, topK);
     const client = getClient();
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
@@ -103,7 +107,7 @@ async function rerank(question, candidates, topK = 5) {
     return parseRerankResponse(response.choices?.[0]?.message?.content, candidates, topK);
   } catch (err) {
     console.warn('[reranker] rerank call failed, falling back to unranked top-K:', err.message);
-    return candidates.slice(0, topK);
+    return unrankedFallback(candidates, topK);
   }
 }
 

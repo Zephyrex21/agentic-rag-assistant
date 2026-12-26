@@ -288,6 +288,7 @@ function StageDetail({ stage }: { stage: TraceStage }) {
     return (
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
         <Stat label="Source chunks used" value={d.chunksUsed} />
+        {d.evidenceCoverage && <Stat label="Documents in answer context" value={`${d.evidenceCoverage.documentsUsed} of ${d.evidenceCoverage.documentsRetrieved} retrieved`} />}
         <Stat label="Answer length" value={d.answerLength ? `${d.answerLength} chars` : undefined} />
       </div>
     );

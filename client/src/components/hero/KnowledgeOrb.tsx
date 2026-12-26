@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { Layers3, Search, ShieldCheck } from 'lucide-react';
+import { Layers3, Search, ShieldCheck, GitCompareArrows, FileText } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { drawScene, type Pose } from './orbScene';
 
 const stages = [
   { title: 'Search', icon: Search, detail: 'Find passages by keyword and meaning.' },
   { title: 'Rank', icon: Layers3, detail: 'Bring the most relevant passages to the top.' },
+  { title: 'Compare', icon: GitCompareArrows, detail: 'Align evidence and identify differences across documents.' },
+  { title: 'Synthesize', icon: FileText, detail: 'Combine relevant findings into a cited answer.' },
   { title: 'Verify', icon: ShieldCheck, detail: 'Check claims against the cited passages.' },
 ];
 
@@ -17,7 +19,7 @@ export function KnowledgeOrb() {
   const [inView, setInView] = useState(true);
   const reduced = useReducedMotion();
   const still = !!reduced;
-  const pose = useRef<Pose>({ time: 0, x: 0, y: 0, rank: 0, verify: 0 });
+  const pose = useRef<Pose>({ time: 0, x: 0, y: 0, rank: 0, compare: 0, synthesize: 0, verify: 0 });
 
   // Each manual selection restarts the stage timer. Offscreen or hidden
   // pages do no unnecessary animation work. Reduced motion remains manual.
@@ -42,7 +44,9 @@ export function KnowledgeOrb() {
     if (!ctx || !el) return;
     const current = pose.current;
     const rank = Number(stage === 1);
-    const verify = Number(stage === 2);
+    const compare = Number(stage === 2);
+    const synthesize = Number(stage === 3);
+    const verify = Number(stage === 4);
     let x = 0, y = 0, frame = 0, last = 0, size = 0;
     let visible = true;
     const paint = () => {
@@ -61,6 +65,8 @@ export function KnowledgeOrb() {
       current.x += (x - current.x) * ease;
       current.y += (y - current.y) * ease;
       current.rank += (rank - current.rank) * ease;
+      current.compare += (compare - current.compare) * ease;
+      current.synthesize += (synthesize - current.synthesize) * ease;
       current.verify += (verify - current.verify) * ease;
       paint();
     };
@@ -68,6 +74,8 @@ export function KnowledgeOrb() {
       cancelAnimationFrame(frame);
       if (still) {
         current.rank = rank;
+        current.compare = compare;
+        current.synthesize = synthesize;
         current.verify = verify;
       }
       paint();
@@ -141,3 +149,4 @@ export function KnowledgeOrb() {
     </figure>
   );
 }
+

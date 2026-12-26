@@ -89,6 +89,7 @@ function buildTrace(raw) {
     durationMs: raw.generationMs || 0,
     data: {
       chunksUsed: raw.chunksUsedCount,
+      ...(raw.evidenceCoverage ? { evidenceCoverage: raw.evidenceCoverage } : {}),
       answerLength: raw.answerLength,
     },
   });
@@ -162,6 +163,7 @@ function buildAgenticTrace(raw) {
     durationMs: raw.generationMs || 0,
     data: {
       chunksUsed: raw.chunksUsedCount,
+      ...(raw.evidenceCoverage ? { evidenceCoverage: raw.evidenceCoverage } : {}),
       answerLength: raw.answerLength,
     },
   });

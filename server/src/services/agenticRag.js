@@ -1,3 +1,4 @@
+const { isCrossDocument } = require('./evidenceCoverage');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
@@ -396,7 +397,7 @@ async function runAgenticRetrieval(question, documentIds, history = [], opts = {
 
   const before = plan.chunks.length;
   const dedupStart = Date.now();
-  const finalChunks = ENABLE_DEDUPLICATION ? dedupeChunks(plan.chunks, DEDUP_SIMILARITY_THRESHOLD) : plan.chunks;
+  const finalChunks = ENABLE_DEDUPLICATION ? dedupeChunks(plan.chunks, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(question)) : plan.chunks;
   traceRaw.dedupMs = Date.now() - dedupStart;
   traceRaw.dedupEnabled = ENABLE_DEDUPLICATION;
   traceRaw.before = before;

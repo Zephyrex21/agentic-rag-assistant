@@ -2,7 +2,7 @@
  * Landing-page illustration of document retrieval. The objects are documents,
  * search, ranking and verification glyphs; all paths are drawn locally.
  */
-export type Pose = { time: number; x: number; y: number; rank: number; verify: number };
+export type Pose = { time: number; x: number; y: number; rank: number; compare: number; synthesize: number; verify: number };
 type CardPose = [number, number, number, number, number];
 type Palette = {
   paper: string; edge: string; lower: string; border: string;
@@ -39,6 +39,17 @@ const verifyCards: CardPose[] = [
   [301, 285, 235, 305, -.025],
 ];
 
+const compareCards: CardPose[] = [
+  [300, 138, 180, 112, 0],
+  [420, 305, 186, 264, .045],
+  [180, 305, 186, 264, -.045],
+];
+const synthesisCards: CardPose[] = [
+  [155, 185, 126, 168, -.10],
+  [155, 395, 126, 168, .08],
+  [387, 290, 252, 322, .015],
+];
+
 function box(ctx: CanvasRenderingContext2D, x:number, y:number, w:number, h:number, r:number, fill:string | CanvasGradient, stroke?:string, width=1) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
@@ -54,8 +65,10 @@ function circle(ctx: CanvasRenderingContext2D, x:number, y:number, r:number, fil
 function line(ctx: CanvasRenderingContext2D, x:number, y:number, w:number, h:number, color:string) {
   box(ctx,x,y,w,h,h/2,color);
 }
-function mixPose(a:CardPose,b:CardPose,c:CardPose,rank:number,verify:number):CardPose{
-  return a.map((value,i)=>value*(1-rank-verify)+b[i]*rank+c[i]*verify) as CardPose;
+function mixPose(index:number,rank:number,compare:number,synthesize:number,verify:number):CardPose{
+  const weights=[Math.max(0,1-rank-compare-synthesize-verify),rank,compare,synthesize,verify];
+  const cards=[searchCards,rankCards,compareCards,synthesisCards,verifyCards];
+  return cards[0][index].map((_,i)=>cards.reduce((sum,stage,j)=>sum+stage[index][i]*weights[j],0)) as CardPose;
 }
 function strokeCheck(ctx:CanvasRenderingContext2D, x:number,y:number,r:number,color:string){
   ctx.beginPath();ctx.moveTo(x-r*.45,y);ctx.lineTo(x-r*.1,y+r*.34);ctx.lineTo(x+r*.53,y-r*.38);
@@ -82,7 +95,7 @@ function dataPath(ctx: CanvasRenderingContext2D, points:number[], p:Palette, t:n
   ctx.globalAlpha=alpha;ctx.shadowColor=p.glow;ctx.shadowBlur=14;circle(ctx,x,y,3.6,p.accent);
   ctx.restore();
 }
-function docCard(ctx:CanvasRenderingContext2D, pose:CardPose, index:number,p:Palette,dark:boolean,rank:number,verify:number,t:number){
+function docCard(ctx:CanvasRenderingContext2D, pose:CardPose, index:number,p:Palette,dark:boolean,rank:number,compare:number,synthesize:number,verify:number,t:number){
   const [x,y,w,h,angle]=pose;
   const main=index===2;
   const r=Math.min(19,h*.16);
@@ -115,13 +128,13 @@ function docCard(ctx:CanvasRenderingContext2D, pose:CardPose, index:number,p:Pal
     const widths=[1,.86,.94,.57,.96,.81,.9,.62];
     for(let i=0;i<widths.length;i++){
       const yy=start+i*dy;
-      if(main&&(i===2||i===3)){
+      if((main || (index===1 && compare>.4))&&(i===2||i===3)){
         box(ctx,ix-4,yy-3,(w-2*pad)*widths[i]+8,lh+6,4,p.soft);
         line(ctx,ix,yy,(w-2*pad)*widths[i],lh,p.accent);
       }else line(ctx,ix,yy,(w-2*pad)*widths[i],lh,p.line);
     }
-    if(main&&verify>.02){
-      ctx.globalAlpha=verify*portrait;
+    if(main&&verify+synthesize>.02){
+      ctx.globalAlpha=Math.min(1,verify+synthesize)*portrait;
       const cy=h/2-pad-17;
       box(ctx,ix,cy-9,w-2*pad,26,7,p.soft);
       strokeCheck(ctx,ix+13,cy+4,9,p.accent);
@@ -145,7 +158,7 @@ function docCard(ctx:CanvasRenderingContext2D, pose:CardPose, index:number,p:Pal
     ctx.restore();
   }
   // A moving scan highlight sweeps the main source gently.
-  const search=1-rank-verify;
+  const search=Math.max(0,1-rank-compare-synthesize-verify);
   if(main&&search>.02){
     ctx.save();
     ctx.globalAlpha=search*.48;
@@ -196,10 +209,52 @@ function badge(ctx:CanvasRenderingContext2D,p:Palette,dark:boolean,alpha:number,
   ctx.globalAlpha=alpha;strokeCheck(ctx,0,1,38,dark?'#0d3042':'#ffffff');
   ctx.restore();
 }
+// Small UI-like annotations are part of the illustration rather than arbitrary geometry.
+function labelChip(ctx:CanvasRenderingContext2D,x:number,y:number,label:string,p:Palette,alpha:number,t:number){
+  if(alpha<.01)return;
+  ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y+Math.sin(t*1.3+x)*3);
+  ctx.font='600 13px system-ui, sans-serif';
+  const w=ctx.measureText(label).width+42;
+  ctx.shadowColor=p.shadow;ctx.shadowBlur=12;ctx.shadowOffsetY=5;
+  box(ctx,-w/2,-16,w,32,12,p.paper,p.border);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  circle(ctx,-w/2+15,0,4,p.accent);
+  ctx.fillStyle=p.text;ctx.textBaseline='middle';ctx.fillText(label,-w/2+26,0);
+  ctx.restore();
+}
+function comparison(ctx:CanvasRenderingContext2D,p:Palette,alpha:number,t:number){
+  if(alpha<.01)return;
+  ctx.save();ctx.globalAlpha=alpha;
+  const y=310+Math.sin(t*1.4)*3;
+  ctx.shadowColor=p.shadow;ctx.shadowBlur=18;ctx.shadowOffsetY=6;
+  box(ctx,270,y-33,60,66,18,p.paper,p.border,1.5);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  ctx.strokeStyle=p.accent;ctx.lineWidth=3;ctx.lineCap='round';ctx.lineJoin='round';
+  for(const dir of [1,-1]){
+    const yy=y+dir*9, end=300+dir*16;
+    ctx.beginPath();ctx.moveTo(300-dir*16,yy);ctx.lineTo(end,yy);
+    ctx.lineTo(end-dir*7,yy-6);ctx.moveTo(end,yy);ctx.lineTo(end-dir*7,yy+6);ctx.stroke();
+  }
+  ctx.restore();
+}
+function synthesis(ctx:CanvasRenderingContext2D,p:Palette,alpha:number,t:number){
+  if(alpha<.01)return;
+  ctx.save();ctx.globalAlpha=alpha;
+  const yy=445+Math.sin(t)*3;
+  ctx.shadowColor=p.shadow;ctx.shadowBlur=15;ctx.shadowOffsetY=6;
+  box(ctx,299,yy-23,178,46,13,p.paper,p.border,1.3);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  for(let i=0;i<3;i++){
+    box(ctx,311+i*53,yy-11,45,22,6,p.soft);
+    ctx.fillStyle=p.accent;ctx.font='600 12px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('['+(i+1)+']',333+i*53,yy);
+  }
+  ctx.restore();
+}
 export function drawScene(ctx:CanvasRenderingContext2D,size:number,dark:boolean,pose:Pose){
   const p=dark?night:light;
-  const {time:t,x,y,rank,verify}=pose;
-  const search=Math.max(0,1-rank-verify);
+  const {time:t,x,y,rank,compare,synthesize,verify}=pose;
+  const search=Math.max(0,1-rank-compare-synthesize-verify);
   ctx.save();ctx.clearRect(0,0,size,size);ctx.scale(size/600,size/600);
   const halo=ctx.createRadialGradient(300,285,45,300,285,270);
   halo.addColorStop(0,dark?'#45c9eb29':'#8f9ffa27');
@@ -222,14 +277,28 @@ export function drawScene(ctx:CanvasRenderingContext2D,size:number,dark:boolean,
   dataPath(ctx,[468,172,537,210,518,370,470,404],p,t+.8,rank);
   dataPath(ctx,[125,192,125,80,299,70,301,150],p,t,verify);
   dataPath(ctx,[476,342,535,445,340,494,301,420],p,t+.9,verify);
+  dataPath(ctx,[170,260,190,310,208,322,300,310],p,t,compare);
+  dataPath(ctx,[430,260,410,310,392,322,300,310],p,t+.7,compare);
+  dataPath(ctx,[190,185,245,185,230,265,275,270],p,t,synthesize);
+  dataPath(ctx,[190,395,245,395,230,320,275,312],p,t+.9,synthesize);
   for(let i=0;i<3;i++){
-    const position=mixPose(searchCards[i],rankCards[i],verifyCards[i],rank,verify);
+    const position=mixPose(i,rank,compare,synthesize,verify);
     position[0]+=x*(i-1)*14;
     position[1]+=Math.sin(t*1.1+i*1.25)*4+y*(i-1)*9;
     position[4]+=x*.055;
-    docCard(ctx,position,i,p,dark,rank,verify,t);
+    docCard(ctx,position,i,p,dark,rank,compare,synthesize,verify,t);
   }
   magnifier(ctx,p,dark,search,t);
   badge(ctx,p,dark,verify,t);
+  comparison(ctx,p,compare,t);
+  synthesis(ctx,p,synthesize,t);
+  labelChip(ctx,170,110,'Keyword + semantic',p,search,t);
+  labelChip(ctx,425,145,'Relevant passages',p,search,t);
+  labelChip(ctx,325,488,'Relevance ranked',p,rank,t);
+  labelChip(ctx,300,475,'Agreement & differences',p,compare,t);
+  labelChip(ctx,360,94,'Grounded answer',p,synthesize,t);
+  labelChip(ctx,151,411,'Source linked',p,verify,t);
+  labelChip(ctx,412,122,'Claim checked',p,verify,t);
   ctx.restore();
 }
+

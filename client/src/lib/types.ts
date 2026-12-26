@@ -91,6 +91,7 @@ export interface TraceStage {
     rescueTriggered?: boolean;
     // generation
     chunksUsed?: number;
+    evidenceCoverage?: { documentsRetrieved: number; documentsUsed: number };
     answerLength?: number;
     // verification
     passed?: boolean;

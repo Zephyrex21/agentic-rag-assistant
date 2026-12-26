@@ -1,3 +1,4 @@
+const { isCrossDocument, documentCount, prioritizeCoverage } = require('./evidenceCoverage');
 const { restrictGuestScope, guestDemoIds } = require('./guestScope');
 const documentStore = require('../db/documentStore');
 const { trimHistory } = require('./tokenBudget');
@@ -334,17 +335,20 @@ async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) 
     return { chunks: null, listsUsed, traceRaw };
   }
 
-  const fusedPool = fused
-    .slice(0, CANDIDATE_POOL)
+  const rankedPool = fused
     .map((f) => ({ ...lookup.get(f.id), rrfScore: f.rrfScore }))
     .filter((c) => c.id);
+  // Diversity affects only the candidates presented for relevance judgment.
+  // Do not promote weak hits into the unranked fallback.
+  const fusedPool = (ENABLE_RERANKING ? prioritizeCoverage(rankedPool, broadnessQuery) : rankedPool)
+    .slice(0, CANDIDATE_POOL);
   traceRaw.candidatePoolRawCount = fusedPool.length;
 
   // Drop near-duplicate passages before they eat a slot in the reranker's
   // limited candidate budget - more likely to happen now that multi-query
   // retrieval searches the same corpus from several angles at once.
   t = Date.now();
-  const candidatePool = ENABLE_DEDUPLICATION ? dedupeChunks(fusedPool, DEDUP_SIMILARITY_THRESHOLD) : fusedPool;
+  const candidatePool = ENABLE_DEDUPLICATION ? dedupeChunks(fusedPool, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(broadnessQuery)) : fusedPool;
   traceRaw.dedupMs = Date.now() - t;
   traceRaw.dedupEnabled = ENABLE_DEDUPLICATION;
   traceRaw.candidatePoolCount = candidatePool.length;
@@ -371,7 +375,7 @@ async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) 
       // rescue with the unranked top-K instead of a false "I don't know."
       const topNormalized = normalizeRrfScore(candidatePool[0].rrfScore, listsUsed.length);
       if (topNormalized >= RERANK_RESCUE_THRESHOLD) {
-        finalChunks = candidatePool.slice(0, topK);
+        finalChunks = [...candidatePool].sort((a,b) => b.rrfScore-a.rrfScore).slice(0, topK);
         rescueTriggered = true;
       } else {
         traceRaw.rerankMs = Date.now() - t;
@@ -648,7 +652,7 @@ async function runBackgroundVerification({
       if (research.chunks && research.chunks.length > 0) {
         const seenIds = new Set(workingChunks.map((c) => c.id));
         const merged = [...workingChunks, ...research.chunks.filter((c) => !seenIds.has(c.id))];
-        revisedChunks = ENABLE_DEDUPLICATION ? dedupeChunks(merged, DEDUP_SIMILARITY_THRESHOLD) : merged;
+        revisedChunks = ENABLE_DEDUPLICATION ? dedupeChunks(merged, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(question)) : merged;
       }
     } catch (err) {
       console.warn(`[rag] re-search on revision failed (${err.message}), revising with the existing chunks only.`);
@@ -766,6 +770,9 @@ async function* retrieveAndAnswerStream(question, options = {}) {
 
   const fitted = fitAnswerContext(question, chunks, history, null, traceRaw.calculations);
   const workingChunks = fitted.chunks;
+  if (isCrossDocument(question)) {
+    traceRaw.evidenceCoverage = { documentsRetrieved: documentCount(chunks), documentsUsed: documentCount(workingChunks) };
+  }
   const preliminarySources = buildSources(workingChunks, listsUsed, new Set());
   yield { type: 'sources', sources: preliminarySources };
 

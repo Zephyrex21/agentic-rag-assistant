@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, ArrowRight, CirclePlay, AudioLines } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
@@ -6,8 +7,25 @@ import { KnowledgeOrb } from './KnowledgeOrb';
 import { FeaturesSection } from './FeaturesSection';
 import { Footer } from './Footer';
 
+const outcomes = ['decisions', 'insights', 'answers', 'clarity', 'evidence', 'knowledge', 'action'];
+
 export function Hero({ onEnter }: { onEnter: () => void }) {
   const reduce = useReducedMotion();
+  const [outcome, setOutcome] = useState(0);
+  useEffect(() => {
+    if (reduce) return;
+    let timer: ReturnType<typeof setInterval>;
+    const sync = () => {
+      clearInterval(timer);
+      if (!document.hidden) timer = setInterval(() => setOutcome(i => (i + 1) % outcomes.length), 2800);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [reduce]);
   return (
     <div className="signal-home min-h-svh overflow-x-clip bg-background text-ink">
       <div className="signal-intro">
@@ -33,7 +51,10 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
             <p className="mb-5 flex items-center gap-2 text-sm font-semibold text-accent sm:mb-6">
               <AudioLines size={19} aria-hidden="true"/> Agentic document intelligence
             </p>
-            <h1 id="signal-title">From documents<br/>to <span className="hero-gradient-text">decisions.</span></h1>
+            <h1 id="signal-title">
+              <span className="sr-only">From documents to decisions.</span>
+              <span aria-hidden="true">From documents<br/>to <span className="hero-outcome" key={reduce ? 0 : outcome}><span className="hero-gradient-text">{outcomes[reduce ? 0 : outcome]}.</span></span></span>
+            </h1>
             <p className="mt-6 max-w-[27em] text-pretty text-[17px] leading-[1.6] text-ink-muted sm:text-[19px]">
               Ask questions across your files, compare documents, and open the exact passages behind each answer.
             </p>

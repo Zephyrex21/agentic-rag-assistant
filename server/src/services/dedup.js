@@ -54,7 +54,7 @@ function jaccardSimilarity(setA, setB) {
  * @param {number} threshold - Jaccard similarity at/above which two chunks count as duplicates
  * @returns {Array} the deduplicated candidates, original order preserved
  */
-function dedupeChunks(candidates, threshold = DEFAULT_THRESHOLD) {
+function dedupeChunks(candidates, threshold = DEFAULT_THRESHOLD, preserveDocuments = false) {
   if (!Array.isArray(candidates) || candidates.length === 0) return candidates || [];
 
   const kept = [];
@@ -62,7 +62,7 @@ function dedupeChunks(candidates, threshold = DEFAULT_THRESHOLD) {
 
   for (const candidate of candidates) {
     const words = wordSet(candidate?.text);
-    const isDuplicate = keptWordSets.some((keptWords) => jaccardSimilarity(words, keptWords) >= threshold);
+    const isDuplicate = keptWordSets.some((keptWords, i) => (!preserveDocuments || candidate.documentId === kept[i].documentId) && jaccardSimilarity(words, keptWords) >= threshold);
     if (!isDuplicate) {
       kept.push(candidate);
       keptWordSets.push(words);

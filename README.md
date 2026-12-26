@@ -108,6 +108,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: expand �
 ## Key Features
 
 - **Grounded arithmetic** — a deterministic calculator can compute sums, differences, products, ratios and percentages using numeric operands found in earlier retrieved passages or explicitly supplied in the question. Results are derived context, never fabricated sources. The planner caps actual tool calls and skips identical normalized searches. See [Phase 5](docs/phase-5-agentic-intelligence.md).
+- **Cross-document evidence coverage** — comparative questions prioritize distinct retrieved documents within existing candidate and prompt budgets, preserve independent source citations and explicitly flag conflicting or missing evidence. See [Phase 6](docs/phase-6-cross-document-intelligence.md).
 
 **Retrieval & answering**
 - **Agentic retrieval planning** — a tool-calling model decides whether a question needs searching at all, and how many times, via bounded read-only tools (`search_documents`, `list_documents`, `calculate`) rather than a fixed one-search-per-question sequence. A multi-part comparison question gets one focused search per part; small talk gets none, without ever letting the model answer content questions from its own parametric knowledge (see `agenticRag.js`'s planner system prompt for the exact groundedness guarantee this relies on)

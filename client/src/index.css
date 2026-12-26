@@ -283,16 +283,24 @@ body {
   letter-spacing:-.061em; margin-left:-.045em;
 }
 .hero-gradient-text {
-  background:linear-gradient(110deg,#3b5ee9 4%,#7336de 48%,#bd3886 97%);
+  background:linear-gradient(110deg,#6836c0 0%,#a12d9c 48%,#c43d66 82%,#b64e39 100%);
   color:transparent; background-clip:text; -webkit-background-clip:text; padding-right:.04em;
 }
+.hero-outcome { display:inline-block; white-space:nowrap; vertical-align:baseline; }
+@keyframes outcome-in { from { opacity:0; transform:translateY(.16em); filter:blur(5px); } to { opacity:1; transform:none; filter:blur(0); } }
+@media(prefers-reduced-motion:no-preference) { .hero-outcome { animation:outcome-in .52s cubic-bezier(.2,.8,.2,1) both; } }
+:root:not(.dark) .signal-home .home-action {
+  background:linear-gradient(115deg,#7536b6,#a22e91 55%,#b83967); color:#fff;
+  box-shadow:0 10px 25px -9px #a22e9166,inset 0 1px 1px #ffffff42;
+}
+:root:not(.dark) .signal-home .home-action:hover { box-shadow:0 13px 30px -9px #a22e9180; }
 .dark .hero-gradient-text { background-image:linear-gradient(110deg,#63efcb 2%,#55c9fa 48%,#bb9aff 94%); }
 .signal-scene { position:relative; margin:auto; width:min(100%, max(508px, 71svh), 670px); }
 .scene-art { display:block; width:100%; aspect-ratio:1; position:relative; border-radius:50%; }
 .scene-art canvas { position:absolute; inset:0; }
 .signal-home .scene-art:focus-visible { border-radius:50%; }
 .stage-switch {
-  display:flex; align-items:center; padding:4px; border-radius:32px;
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; padding:4px; border-radius:24px; max-width:100%;
   background:color-mix(in srgb,var(--surface) 72%,transparent);
   border:1px solid color-mix(in srgb,var(--ink) 11%,transparent);
   box-shadow:inset 0 1px 1px var(--glass-border),0 6px 20px #2123470b;
@@ -300,11 +308,12 @@ body {
 }
 .stage-switch button {
   justify-content:center; color:var(--ink-muted); display:flex; align-items:center;
-  font-weight:600; font-size:13px; gap:7px; padding:0 16px; height:36px;
+  font-weight:600; font-size:13px; gap:5px; padding:0 clamp(7px,1vw,13px); height:36px;
   border-radius:24px; transition:color .25s,background-color .25s,transform .2s;
 }
 .stage-switch button:hover { color:var(--accent); }
 .stage-switch button[aria-pressed="true"] { color:var(--accent-ink); background:var(--accent); }
+:root:not(.dark) .signal-home .stage-switch button[aria-pressed="true"] { background:linear-gradient(115deg,#7536b6,#a22e91); color:#fff; }
 .stage-switch button:active { transform:scale(.95); }
 .home-heading { font-weight:600; font-size:clamp(2rem,3.5vw,3.45rem); line-height:1.07; letter-spacing:-.05em; }
 .demo-panel {
@@ -348,12 +357,14 @@ body {
   .signal-copy .home-action,.demo-link { padding-inline:14px; gap:7px; min-height:46px; font-size:14px; }
   .signal-copy > div { gap:8px; margin-top:22px; }
   .signal-scene { margin-top:8px; }
-  .stage-switch button { padding-inline:11px; gap:5px; }
+  .stage-switch button { padding-inline:8px; gap:4px; font-size:12px; }
   .demo-questions,.demo-output { padding:20px; }
   .demo-questions button { padding-inline:10px; }
 }
 @media(max-width:365px) {
-  .stage-switch button { padding-inline:8px; }
+  .stage-switch button { padding-inline:6px; }
+  .stage-switch button svg { width:13px; height:13px; }
   .signal-copy .home-action,.demo-link { padding-inline:10px; font-size:13px; }
 }
 @media(forced-colors:active) { .hero-gradient-text { color:CanvasText; } }
+
