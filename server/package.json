@@ -33,7 +33,7 @@
     "test:usagetracker": "node src/utils/test-usagetracker.js",
     "test:logger": "node src/utils/test-logger.js",
     "test:authtokens": "node src/utils/test-authtokens.js",
-    "test:routes": "node --test \"test/*.test.js\"",
+    "test:routes": "node --test test/*.test.js",
     "eval": "node eval/run-eval.js",
     "diagnose:keys": "node src/utils/diagnose-api-keys.js"
   },
