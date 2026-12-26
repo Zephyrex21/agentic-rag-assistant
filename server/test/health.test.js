@@ -60,3 +60,28 @@ test('GET /health?deep=true - a provider check throwing never turns into a 500 (
   // stays up and responsive.
   assert.ok(res.status >= 200, 'FAIL: the server should still respond, not hang or crash');
 });
+
+test('production deep diagnostics are denied before invoking any provider without the configured key', async (t) => {
+  const oldEnv = process.env.NODE_ENV;
+  const oldKey = process.env.HEALTH_DIAGNOSTICS_KEY;
+  t.after(() => {
+    if (oldEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldEnv;
+    if (oldKey === undefined) delete process.env.HEALTH_DIAGNOSTICS_KEY; else process.env.HEALTH_DIAGNOSTICS_KEY = oldKey;
+  });
+  process.env.NODE_ENV = 'production';
+  delete process.env.HEALTH_DIAGNOSTICS_KEY;
+  let calls = 0;
+  t.mock.method(healthCheck, 'checkDeepHealth', async () => { calls++; return {}; });
+  assert.equal((await request(app).get('/health?deep=true')).status, 403);
+  process.env.HEALTH_DIAGNOSTICS_KEY = 'test-secret';
+  assert.equal((await request(app).get('/health?deep=true').set('X-Health-Diagnostics-Key', 'wrong')).status, 403);
+  assert.equal(calls, 0);
+  const shallow = await request(app).get('/health');
+  assert.equal(shallow.status, 200);
+  assert.equal(shallow.headers['x-powered-by'], undefined);
+  assert.equal(shallow.headers['x-content-type-options'], 'nosniff');
+  const authorized = await request(app).get('/health?deep=true').set('X-Health-Diagnostics-Key', 'test-secret');
+  assert.equal(authorized.status, 200);
+  assert.equal(authorized.headers['cache-control'], 'no-store');
+  assert.equal(calls, 1);
+});

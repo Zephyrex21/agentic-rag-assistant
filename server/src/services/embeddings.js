@@ -1,5 +1,7 @@
 const { parseIntEnv } = require('../utils/envConfig');
 const usageTracker = require('./usageTracker');
+const { memoizeQueryEmbedding } = require('./queryEmbeddingMemo');
+const REQUEST_TIMEOUT_MS = parseIntEnv('JINA_REQUEST_TIMEOUT_MS', 15000, { min: 1000, max: 60000 });
 
 const JINA_URL = 'https://api.jina.ai/v1/embeddings';
 const MODEL = process.env.EMBEDDING_MODEL || 'jina-embeddings-v3';
@@ -100,6 +102,7 @@ async function callJina(texts, task) {
   try {
     response = await fetch(JINA_URL, {
       method: 'POST',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${getApiKey()}`,
@@ -171,8 +174,11 @@ async function embedBatch(texts, taskType = 'RETRIEVAL_DOCUMENT') {
 }
 
 async function embedOne(text, taskType = 'RETRIEVAL_DOCUMENT') {
-  const [vector] = await embedBatch([text], taskType);
-  return vector;
+  const work = async () => {
+    const [vector] = await embedBatch([text], taskType);
+    return vector;
+  };
+  return taskType === 'RETRIEVAL_QUERY' ? memoizeQueryEmbedding(text, work) : work();
 }
 
 module.exports = { embedBatch, embedOne, MODEL, DIMENSIONS, l2Normalize, extractJinaErrorMessage, MAX_CONCURRENCY };

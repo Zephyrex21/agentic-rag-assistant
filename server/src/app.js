@@ -15,6 +15,8 @@ const oauthRouter = require('./routes/oauth');
 const logger = require('./utils/logger');
 const { KNOWN_PROBLEMATIC_MODELS } = require('./services/modelFallback');
 const healthCheck = require('./services/healthCheck');
+const { canRunDeepHealth, createDeepHealthCache } = require('./services/deepHealthPolicy');
+const cachedDeepHealth = createDeepHealthCache(() => healthCheck.checkDeepHealth());
 const { requireAppAccessKey } = require('./middleware/auth');
 const { attachUser } = require('./middleware/userAuth');
 const { attachGuestId } = require('./middleware/guestQueryLimit');
@@ -28,6 +30,11 @@ const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+});
 
 // Render (like Vercel, Heroku, etc.) puts every request through a reverse
 // proxy, which sets X-Forwarded-For to the real client IP. Without this,
@@ -151,7 +158,8 @@ app.get('/health', async (req, res) => {
     supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
     pipeline: {
       agenticMode: process.env.ENABLE_AGENTIC_MODE !== 'false',
-      agenticResearchOnRevision: process.env.ENABLE_AGENTIC_RESEARCH_ON_REVISION !== 'false',
+      agenticResearchOnRevision: process.env.ENABLE_AGENTIC_RESEARCH_ON_REVISION === 'true',
+      agenticQueryExpansion: process.env.ENABLE_AGENTIC_QUERY_EXPANSION === 'true',
       queryRewrite: process.env.ENABLE_QUERY_REWRITE !== 'false',
       queryExpansion: process.env.ENABLE_QUERY_EXPANSION !== 'false',
       hybridSearch: process.env.ENABLE_HYBRID_SEARCH !== 'false',
@@ -172,8 +180,13 @@ app.get('/health', async (req, res) => {
   // "configured but not working" situation, where env-var presence alone
   // isn't enough to tell what's wrong.
   if (req.query.deep === 'true') {
+    res.set('Cache-Control', 'no-store');
+    const production = process.env.NODE_ENV === 'production';
+    if (!canRunDeepHealth(req.get('X-Health-Diagnostics-Key'), process.env.HEALTH_DIAGNOSTICS_KEY, production)) {
+      return res.status(403).json({ error: { code: 'DIAGNOSTICS_FORBIDDEN', message: 'Deep diagnostics are restricted.' } });
+    }
     try {
-      body.deepChecks = await healthCheck.checkDeepHealth();
+      body.deepChecks = await (production ? cachedDeepHealth() : healthCheck.checkDeepHealth());
     } catch (err) {
       // checkDeepHealth is designed to never throw (every individual
       // check is already wrapped) - this is defense-in-depth only, so a

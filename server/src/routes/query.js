@@ -2,6 +2,7 @@ const express = require('express');
 const { randomUUID } = require('crypto');
 
 const rag = require('../services/rag');
+const { queryAdmission } = require('../middleware/queryAdmission');
 const { enforceGuestQueryLimit } = require('../middleware/guestQueryLimit');
 const { describeError } = require('../utils/userFacingError');
 
@@ -18,7 +19,7 @@ function writeSseEvent(res, event, data) {
 // POST /api/query - stateless, single-turn Q&A (no conversation memory).
 // Streams via SSE. For multi-turn conversations, use
 // POST /api/conversations/:id/messages instead.
-router.post('/', enforceGuestQueryLimit, async (req, res) => {
+router.post('/', queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
 
   if (!question || typeof question !== 'string' || !question.trim()) {
@@ -105,6 +106,7 @@ router.post('/', enforceGuestQueryLimit, async (req, res) => {
       res.end();
     }
   }
-});
+}));
 
 module.exports = router;
+
