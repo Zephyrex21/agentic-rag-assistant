@@ -66,7 +66,7 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
       <div className="signal-wrap py-16 sm:py-24">
         <h2 className="home-heading" id="demo-heading">Trace an answer to its source.</h2>
         <p className="mt-3 mb-9 text-base text-ink-muted">Pick a sample question to see the answer and the passage behind it.</p>
-        <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }}
+        <motion.div initial={reduce ? false : { y: 14 }} whileInView={{ y: 0 }}
           viewport={{ once: true, amount: .1 }} transition={{ duration: .48 }}>
           <Example />
         </motion.div>

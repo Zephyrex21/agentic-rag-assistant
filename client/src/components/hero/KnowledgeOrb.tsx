@@ -73,13 +73,14 @@ export function KnowledgeOrb() {
       y = limit((e.clientY - bounds.top) / bounds.height - .5);
     };
     const reset = () => { x = y = 0; };
-    const ro = new ResizeObserver(resize);
-    const observer = new IntersectionObserver(([entry]) => {
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       sync();
     });
-    ro.observe(el);
-    observer.observe(el);
+    if (ro) ro.observe(el);
+    else window.addEventListener('resize', resize);
+    observer?.observe(el);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', reset);
     el.addEventListener('pointercancel', reset);
@@ -88,8 +89,9 @@ export function KnowledgeOrb() {
     sync();
     return () => {
       cancelAnimationFrame(frame);
-      ro.disconnect();
-      observer.disconnect();
+      ro?.disconnect();
+      window.removeEventListener('resize', resize);
+      observer?.disconnect();
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerleave', reset);
       el.removeEventListener('pointercancel', reset);

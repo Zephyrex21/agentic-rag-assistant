@@ -35,8 +35,8 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
               <AudioLines size={19} aria-hidden="true"/> Agentic document intelligence
             </p>
             <h1 id="signal-title">From documents<br/>to <span className="hero-gradient-text">decisions.</span></h1>
-            <p className="mt-6 max-w-[27em] text-[17px] leading-[1.6] text-ink-muted sm:text-[19px]">
-              Ask a question across your files. Compare answers, check citations, and jump straight to the passages behind each claim.
+            <p className="mt-6 max-w-[27em] text-pretty text-[17px] leading-[1.6] text-ink-muted sm:text-[19px]">
+              Ask questions across your files, compare documents, and open the exact passages behind each answer.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button type="button" onClick={onEnter} className="home-action">
