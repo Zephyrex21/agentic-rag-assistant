@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, ShieldCheck, AlertCircle, ArrowLeft, Coffee, X } from 'lucide-react';
+import { Mail, ShieldCheck, AlertCircle, Inbox, ArrowLeft, Coffee, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getOAuthUrl } from '../../lib/api';
 import { GoogleIcon, GithubIcon } from '../icons/BrandIcons';
@@ -36,8 +36,6 @@ interface AuthModalProps {
   // Changes the copy after guest quota is exhausted. The dialog remains
   // dismissible; the server still enforces the quota.
   forced?: boolean;
-  // OAuth callbacks arrive with an error already set in context.
-  preserveAuthErrorOnOpen?: boolean;
 }
 
 const MODE_COPY: Record<AuthMode, { title: string; subtitle: string; codeSubtitle: (email: string) => string; toggleLabel: string }> = {
@@ -69,7 +67,7 @@ const MODE_COPY: Record<AuthMode, { title: string; subtitle: string; codeSubtitl
  * account; everything already in the guest pool stays exactly where it
  * was, visible again the moment someone logs back out.
  */
-export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced = false, preserveAuthErrorOnOpen = false }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced = false }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -111,7 +109,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
   // attempt would be confusing, not convenient.
   useEffect(() => {
     if (open) {
-      if (!preserveAuthErrorOnOpen) clearAuthError();
+      clearAuthError();
       setMode(initialMode);
       setStep('email');
       setDigits(Array(CODE_LENGTH).fill(''));
@@ -342,7 +340,16 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                     </button>
 
                     <Dialog.Title className="text-2xl font-semibold tracking-tight text-ink">Enter your code</Dialog.Title>
-                    <p className="mt-1.5 text-[13px] text-ink-muted">{copy.codeSubtitle(email.trim())}</p>
+                    <p className="mt-1.5 break-words text-[13px] text-ink-muted">{copy.codeSubtitle(email.trim())}</p>
+                    <div role="status" className="mt-4 flex items-start gap-3 rounded-xl border border-accent/20 bg-accent/5 px-3.5 py-3">
+                      <Inbox size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-ink">Can't find the email?</p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">
+                          Sometimes verification emails land in your <strong className="font-semibold text-ink">Spam or Junk</strong> folder. Please check there as well before requesting a new code.
+                        </p>
+                      </div>
+                    </div>
 
                     <div className="mt-5 flex justify-between gap-2">
                       {digits.map((d, i) => (
@@ -413,3 +420,4 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
     </Dialog.Root>
   );
 }
+

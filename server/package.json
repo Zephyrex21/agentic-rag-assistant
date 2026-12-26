@@ -33,7 +33,7 @@
     "test:usagetracker": "node src/utils/test-usagetracker.js",
     "test:logger": "node src/utils/test-logger.js",
     "test:authtokens": "node src/utils/test-authtokens.js",
-    "test:routes": "node --test test/*.test.js",
+    "test:routes": "node --test \"test/*.test.js\"",
     "eval": "node eval/run-eval.js",
     "diagnose:keys": "node src/utils/diagnose-api-keys.js"
   },
@@ -50,7 +50,6 @@
     "jsonwebtoken": "^9.0.3",
     "mammoth": "^1.8.0",
     "multer": "^2.0.0",
-    "nodemailer": "^11.3.0",
     "openai": "^7.2.0",
     "pdf-parse": "1.1.4"
   },

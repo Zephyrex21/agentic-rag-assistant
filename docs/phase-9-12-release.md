@@ -12,14 +12,14 @@ Mobile drawer: labelled modal navigation, Escape/Tab keyboard handling, outside-
 
 ## Phase 11 — Email delivery and security
 
-A live Render log inspection found SendGrid HTTP 401, Resend HTTP 403 and SMTP timeout. Render free web services block common SMTP ports; new SendGrid accounts use temporary trials rather than a perpetual free plan. Brevo HTTPS is supported as an optional free-tier path, with explicit provider selection (no extra SDK or LLM usage). Existing email and OAuth providers remain compatible.
+A live Render log inspection found SendGrid HTTP 401, Resend HTTP 403 and SMTP timeout. Render free web services block common SMTP ports; new SendGrid accounts use temporary trials rather than a perpetual free plan. Brevo HTTPS is the sole email transport (no extra SDK or LLM usage). Legacy email transports and dependencies were removed. Google/GitHub OAuth remains unchanged.
 
 1. Create a free account at https://www.brevo.com/ and activate transactional sending.
 2. In Settings, configure a verified sender; authenticate a domain if available. Brevo may temporarily substitute a shared compliant sending address for free-mail senders. Delivery and eligibility depend on account approval and sender policy.
-3. Under SMTP & API, create an API key. Store it directly in the Waguri Render service Environment settings. Add `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY=<secret>`, and `BREVO_FROM=<verified sender email>`. Do not put the API key in the frontend, GitHub or chat.
+3. Under SMTP & API, create an API key. Store it directly in the Waguri Render service Environment settings. Add `BREVO_API_KEY=<secret>` and `BREVO_FROM=<verified sender email>`. Do not put the API key in the frontend, GitHub or chat.
 4. Save and deploy. Request one sign-in code from the live website, check spam if needed, then complete sign-in. Confirm the provider accepted the message and the login succeeds. No provider key is created or modified by this release.
 
-One-time-code consumption now uses conditional database deletion: only one successful verification can consume a code. Wrong attempts use compare-and-swap so concurrent guesses cannot silently overwrite attempt counts. No schema migration required. Production fails fast when an explicitly selected provider lacks credentials. Authentication still requires an actual approved provider and end-to-end delivery confirmation.
+One-time-code consumption now uses conditional database deletion: only one successful verification can consume a code. Wrong attempts use compare-and-swap so concurrent guesses cannot silently overwrite attempt counts. No schema migration required. Missing Brevo credentials fail closed; only Brevo is invoked. The OTP dialog reminds users to check Spam or Junk after a successful request. Authentication still requires an actual approved provider and end-to-end delivery confirmation.
 
 ## Phase 12 — Release audit
 

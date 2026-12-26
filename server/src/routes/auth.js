@@ -78,7 +78,7 @@ router.post('/otp/request', async (req, res) => {
   // log access), so which STAGE failed is worth surfacing distinctly:
   // OTP_STORE_FAILED almost always means migration_008_email_otp_auth.sql
   // hasn't been run against this Supabase project yet (the otp_codes table
-  // doesn't exist), while OTP_EMAIL_FAILED points at the SMTP_* env vars
+  // doesn't exist), while OTP_EMAIL_FAILED points at Brevo delivery or configuration
   // instead. Same two failure modes either way, but conflating them into
   // one message means guessing which one to even go fix first.
   let code;
