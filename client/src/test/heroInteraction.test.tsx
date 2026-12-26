@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '../context/ThemeContext';
 import { KnowledgeOrb } from '../components/hero/KnowledgeOrb';
 import { FeaturesSection } from '../components/hero/FeaturesSection';
@@ -12,6 +12,7 @@ vi.mock('framer-motion', async (importOriginal) => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   motionPreference.reduced = false;
@@ -23,21 +24,33 @@ function renderScene() {
 }
 
 describe('Interactive homepage', () => {
-  it('lets keyboard users select a stage, pause, and advance without canvas support', () => {
+  it('lets users select and advance stages without canvas support', () => {
     renderScene();
     fireEvent.click(screen.getByRole('button', { name: 'Rank' }));
     expect(screen.getByText(/most relevant passages/)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Pause animation' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show next step: Verify' }));
     expect(screen.getByRole('button', { name: 'Verify' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Play animation' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /pause|play animation/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show next step: Search' }));
     expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('loops through all three stages automatically and returns to search', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    renderScene();
+    for (const name of ['Rank', 'Verify', 'Search']) {
+      act(() => vi.advanceTimersByTime(4600));
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+
   it('leaves the stage controls usable with motion disabled', () => {
     motionPreference.reduced = true;
+    vi.useFakeTimers();
     renderScene();
+    act(() => vi.advanceTimersByTime(13800));
+    expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: 'Pause animation' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     expect(screen.getByText(/Check claims/)).toBeVisible();

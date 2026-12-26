@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { Layers3, Pause, Play, Search, ShieldCheck } from 'lucide-react';
+import { Layers3, Search, ShieldCheck } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { drawScene, type Pose } from './orbScene';
 
@@ -14,10 +14,27 @@ export function KnowledgeOrb() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { theme } = useTheme();
   const [stage, setStage] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [inView, setInView] = useState(true);
   const reduced = useReducedMotion();
-  const still = paused || !!reduced;
+  const still = !!reduced;
   const pose = useRef<Pose>({ time: 0, x: 0, y: 0, rank: 0, verify: 0 });
+
+  // Each manual selection restarts the stage timer. Offscreen or hidden
+  // pages do no unnecessary animation work. Reduced motion remains manual.
+  useEffect(() => {
+    if (still || !inView) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => setStage((s) => (s + 1) % stages.length), 4600);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [stage, still, inView]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -76,6 +93,7 @@ export function KnowledgeOrb() {
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
     const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      setInView(visible);
       sync();
     });
     if (ro) ro.observe(el);
@@ -106,7 +124,7 @@ export function KnowledgeOrb() {
         aria-label={`Show next step: ${stages[next].title}`}>
         <canvas className="block size-full touch-pan-y" ref={canvas} aria-hidden="true" />
       </button>
-      <div className="relative flex items-center justify-center gap-2">
+      <div className="relative flex items-center justify-center">
         <div className="stage-switch" role="group" aria-label="Retrieval stage">
           {stages.map(({ title, icon: Icon }, i) => (
             <button type="button" key={title} aria-pressed={stage === i}
@@ -115,13 +133,9 @@ export function KnowledgeOrb() {
             </button>
           ))}
         </div>
-        {!reduced && <button type="button" className="scene-play"
-          aria-label={paused ? 'Play animation' : 'Pause animation'}
-          onClick={() => setPaused(!paused)}>
-          {paused ? <Play size={14} fill="currentColor"/> : <Pause size={14} fill="currentColor"/>}
-        </button>}
+
       </div>
-      <figcaption aria-live="polite" aria-atomic="true" className="mt-3 text-center text-[13px] text-ink-muted">
+      <figcaption className="mt-3 text-center text-[13px] text-ink-muted">
         <span key={stage} className="demo-reveal block">{stages[stage].detail}</span>
       </figcaption>
     </figure>
