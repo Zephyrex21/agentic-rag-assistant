@@ -26,6 +26,11 @@ function renderScene() {
 
 describe('Interactive homepage', () => {
   it('displays the new product identity without the old Signal branding', () => {
+    vi.stubGlobal('IntersectionObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     render(<ThemeProvider><Hero onEnter={() => {}} /></ThemeProvider>);
     expect(screen.getByRole('link', { name: 'Agentic Knowledge Engine home' })).toBeVisible();
