@@ -22,7 +22,7 @@ export function Footer() {
           <div className="max-w-xs">
             <span className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-ink-muted">
               <LogoMark size={18} />
-              RAG Assistant
+              Agentic Knowledge Engine
             </span>
             <p className="mt-3 text-[13px] leading-relaxed text-ink-muted">
               An agentic retrieval-augmented assistant — hybrid search, LLM reranking, and self-verified,
@@ -76,3 +76,4 @@ export function Footer() {
     </footer>
   );
 }
+

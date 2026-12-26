@@ -72,7 +72,7 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
         </motion.div>
         <div className="mt-20 grid items-start gap-10 border-t border-border pt-16 sm:mt-28 lg:grid-cols-[.85fr_1.15fr] lg:gap-20">
           <div>
-            <h2 className="home-heading">How Signal finds<br/>the evidence.</h2>
+            <h2 className="home-heading">How the engine finds<br/>the evidence.</h2>
             <button type="button" onClick={onEnter} className="home-action mt-7">Open workspace <ArrowRight size={17}/></button>
           </div>
           <div>
@@ -96,3 +96,4 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
     </section>
   );
 }
+

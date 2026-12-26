@@ -30,11 +30,11 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
   return (
     <div className="flex h-full w-full flex-col bg-surface">
       <div className="flex items-center justify-between px-5 pt-5">
-        <span className="flex items-center gap-2.5">
+        <span className="flex min-w-0 items-center gap-2.5">
           <LogoMark size={31} />
-          <span className="text-xl font-semibold tracking-tight leading-none text-ink">Signal</span>
+          <span className="text-[13px] font-semibold tracking-tight leading-tight text-ink">Agentic Knowledge Engine</span>
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onGoHome}
@@ -165,3 +165,4 @@ function TabButton({
     </button>
   );
 }
+

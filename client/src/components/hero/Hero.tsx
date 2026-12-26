@@ -12,9 +12,8 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
     <div className="signal-home min-h-svh overflow-x-clip bg-background text-ink">
       <div className="signal-intro">
         <header className="signal-wrap relative z-10 flex items-center justify-between gap-3 py-5 sm:py-6">
-          <a href="#" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight" aria-label="Signal home">
-            <LogoMark size={35} /> Signal
-            <span className="hidden border-l border-border pl-3 text-[13px] font-medium text-ink-muted sm:inline">RAG Assistant</span>
+          <a href="#" className="flex min-w-0 items-center gap-2.5 text-sm font-semibold leading-tight tracking-tight sm:text-lg" aria-label="Agentic Knowledge Engine home">
+            <LogoMark size={35} /> <span className="max-w-[12rem] sm:max-w-none">Agentic Knowledge Engine</span>
           </a>
           <nav aria-label="Main navigation" className="flex items-center gap-2 sm:gap-6 lg:gap-8">
             <a href="#features" className="home-nav hidden sm:block">How it works</a>
@@ -56,3 +55,4 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
     </div>
   );
 }
+

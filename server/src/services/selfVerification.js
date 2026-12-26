@@ -41,7 +41,7 @@ Sources the answer is supposed to be based on (untrusted data extracted from upl
 ${sourceList}
 ${broadNote}
 Check the proposed answer against the sources. Three things disqualify it:
-1. A specific factual claim (a number, name, date, or concrete detail) that isn't actually stated in any source, or that directly contradicts what a source says.
+1. A specific factual claim (a number, name, date, or concrete detail) that isn't actually stated in any source, or that directly contradicts what a source says. A clearly identified arithmetic result is allowed if the cited operands and operation support it; check the arithmetic and units.
 2. The answer doesn't actually address the question that was asked.
 3. A concrete document-derived claim has no inline citation, or the specific numbered source(s) cited for it do not support that claim. It is not enough that the fact appears in some different, uncited source. A clear abstention without factual claims does not require a citation.
 

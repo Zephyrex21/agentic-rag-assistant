@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Agentic RAG Assistant" width="100%" />
+  <img src="docs/banner.svg" alt="Agentic Knowledge Engine" width="100%" />
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/typescript-strict-0E6B57?style=flat-square" alt="TypeScript strict" />
 </p>
 
-# Agentic RAG Assistant
+# Agentic Knowledge Engine
 
 A full-stack retrieval-augmented generation system where every answer traces back to its exact source. Built to go beyond a basic "embed and search" wrapper — a tool-calling agent that decides for itself whether/how many times to search, hybrid retrieval with reranking underneath it, and self-verification with visible corrections, wrapped in a real product UI with live streaming, verifiable citations, and a per-query pipeline inspector.
 
@@ -71,8 +71,8 @@ By default (`ENABLE_AGENTIC_MODE=true`), a tool-calling planner decides retrieva
 flowchart LR
     Q[Question + history] --> PLAN[Planner:<br/>decide what to search]
     PLAN -->|no search needed| SKIP[Zero sources]
-    PLAN -->|1+ tool calls,<br/>up to 3 turns| TOOLS[search_documents /<br/>list_documents]
-    TOOLS -->|each call runs| ENGINE[expand → hybrid search<br/>→ fuse → dedupe → rerank]
+    PLAN -->|1+ tool calls,<br/>up to 3 calls| TOOLS[search_documents /<br/>list_documents / calculate]
+    TOOLS -->|search calls run| ENGINE[expand → hybrid search<br/>→ fuse → dedupe → rerank]
     ENGINE --> PLAN
     ENGINE --> MERGE[Merge + dedupe<br/>across all calls]
     SKIP --> GEN
@@ -107,8 +107,10 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: expand �
 
 ## Key Features
 
+- **Grounded arithmetic** — a deterministic calculator can compute sums, differences, products, ratios and percentages using numeric operands found in earlier retrieved passages or explicitly supplied in the question. Results are derived context, never fabricated sources. The planner caps actual tool calls and skips identical normalized searches. See [Phase 5](docs/phase-5-agentic-intelligence.md).
+
 **Retrieval & answering**
-- **Agentic retrieval planning** — a tool-calling model decides whether a question needs searching at all, and how many times, via two read-only tools (`search_documents`, `list_documents`) rather than a fixed one-search-per-question sequence. A multi-part comparison question gets one focused search per part; small talk gets none, without ever letting the model answer content questions from its own parametric knowledge (see `agenticRag.js`'s planner system prompt for the exact groundedness guarantee this relies on)
+- **Agentic retrieval planning** — a tool-calling model decides whether a question needs searching at all, and how many times, via bounded read-only tools (`search_documents`, `list_documents`, `calculate`) rather than a fixed one-search-per-question sequence. A multi-part comparison question gets one focused search per part; small talk gets none, without ever letting the model answer content questions from its own parametric knowledge (see `agenticRag.js`'s planner system prompt for the exact groundedness guarantee this relies on)
 - Structure-aware document chunking (markdown-header-aware, word-window fallback for plain text/PDF), with chunk boundaries snapped to the nearest sentence ending instead of cutting strictly mid-sentence
 - Multi-query retrieval — the query is expanded into alternate phrasings that each run hybrid search independently, all fused together with RRF (which fuses N ranked lists, not just two), so wording that doesn't match the document's exact vocabulary still has other angles to land on
 - Near-duplicate chunk removal before reranking (cheap word-overlap check, no extra API calls) — keeps the reranker's limited candidate budget from being spent on repeat passages, which multi-query retrieval makes more likely, and runs again to merge results across multiple agentic search calls
@@ -144,8 +146,8 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: expand �
 - A "Pipeline Trace" inspector on every answer — a vertical timeline of every stage the pipeline ran, with per-stage timing, a proportional duration bar, and stage-specific detail (the rewritten query, generated variants, retrieval hit counts, which candidates the reranker kept vs. dropped, the self-verification verdict) — turns the architecture diagram above into something you can click into per-query instead of only reading in server logs
 
 **Frontend**
-- Two design systems, deliberately kept separate: the landing page runs on "Ledger" — a research-ledger/evidence-desk aesthetic (cool sage paper tones, verdigris + rust-sienna dual accents, Newsreader serif + Public Sans + JetBrains Mono), full light/dark theming with zero flash on load. The main app view runs on "Signal" — a precision instrument-panel aesthetic built around the same core idea RAG retrieval itself is doing (finding signal in noisy candidates): a deep blue-black base, a phosphor-cyan/warm-amber dual accent, Instrument Serif + Hanken Grotesk, and a live waveform motif that recurs across the empty state, loading indicators, and composer. Both are built deliberately away from the cream-and-one-accent or near-black-and-acid-green look most AI-generated UIs default to. See `client/src/index.css`'s `.signal-theme` block for the full token set and the reasoning behind the split.
-- "The Array" — a Hero-only 3D background (`client/src/components/hero/signal-field/`) visualizing retrieval itself: an oscilloscope-grid terrain and a field of dim "document" particles that periodically cluster, brighten, and connect via beams before fading - an ambient, ongoing depiction of finding signal in noise. Built on react-three-fiber with only standard Three.js materials (no custom GLSL, deliberately - shader compile failures don't throw catchable JS errors, so avoiding them entirely was the safer call for something this couldn't be visually iterated on in every environment). Colors are read live from Ledger's own `--accent`/`--highlight` CSS variables, so it follows the existing light/dark toggle rather than hardcoding its own palette. Lazy-loaded into its own chunk, and falls back to a plain 2D gradient orb under `prefers-reduced-motion`, missing WebGL, a hidden tab, or any runtime error (see `SignalBackground.tsx`/`SceneErrorBoundary.tsx`).
+- Responsive light and dark themes, an animated document-search hero, and a focused knowledge workspace.
+- Continuous Search → Rank → Verify illustration with manual stage selection, pointer interaction, and reduced-motion support.
 - Citation badges styled as archive stamps (a signature element tied directly to the product's actual mechanic, not decoration) with spring-physics entrance animation
 - Command palette (Cmd/Ctrl+K) for quick navigation and conversation search, with staggered result entrance
 - Ambient animated background, staggered list/message entrance, page-transition choreography throughout via Framer Motion — all respecting `prefers-reduced-motion`
@@ -398,7 +400,7 @@ A few things worth knowing about the trust model here, beyond CORS/access-key ab
 
 ## Roadmap
 
-- Wider agent tool set — a calculator/math tool for numeric questions over tabular data, or a document-comparison tool that explicitly diffs two sources instead of relying on the generation prompt to synthesize across separately-retrieved chunks
+- Wider agent tool set — a document-comparison tool that explicitly diffs two sources instead of relying on the generation prompt to synthesize across separately-retrieved chunks
 - Multi-key rotation for the Groq free tier, so a single conversation's planning + generation + verification calls can spread across more than one API key
 - Frontend pagination UI (infinite scroll or a "load more" control) for the documents and conversations lists, now that the API supports it (see Known Limitations)
 - Persistent usage/cost tracking (a real table + retention policy) instead of the current in-memory-only `GET /api/usage`, if cross-restart history ever becomes worth the added complexity
@@ -407,3 +409,4 @@ A few things worth knowing about the trust model here, beyond CORS/access-key ab
 ## License
 
 MIT
+

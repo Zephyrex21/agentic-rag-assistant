@@ -62,7 +62,7 @@ export function AppShell({ sidebar, main }: AppShellProps) {
             <Menu size={16} />
           </button>
           <LogoMark size={18} />
-          <span className="text-sm font-semibold tracking-tight text-ink">Signal</span>
+          <span className="text-sm font-semibold tracking-tight text-ink">Agentic Knowledge Engine</span>
         </div>
 
         <div className="min-h-0 flex-1">{main}</div>
@@ -70,3 +70,4 @@ export function AppShell({ sidebar, main }: AppShellProps) {
     </div>
   );
 }
+

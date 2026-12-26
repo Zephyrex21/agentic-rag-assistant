@@ -657,9 +657,9 @@ async function runBackgroundVerification({
 
   const revision = { previousAnswer: fullAnswer, issues: check.issue };
   t = Date.now();
-  const fittedRevision = fitAnswerContext(question, revisedChunks, history, revision);
+  const fittedRevision = fitAnswerContext(question, revisedChunks, history, revision, traceRaw.calculations);
   revisedChunks = fittedRevision.chunks;
-  const revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision);
+  const revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision, traceRaw.calculations);
   traceRaw.revisionGenerationMs = Date.now() - t;
 
   const revisedCitedNumbers = extractCitedSourceNumbers(revisedAnswer);
@@ -764,14 +764,14 @@ async function* retrieveAndAnswerStream(question, options = {}) {
     return;
   }
 
-  const fitted = fitAnswerContext(question, chunks, history);
+  const fitted = fitAnswerContext(question, chunks, history, null, traceRaw.calculations);
   const workingChunks = fitted.chunks;
   const preliminarySources = buildSources(workingChunks, listsUsed, new Set());
   yield { type: 'sources', sources: preliminarySources };
 
   let fullAnswer = '';
   let t = Date.now();
-  for await (const textChunk of generateAnswerStream(question, workingChunks, fitted.history)) {
+  for await (const textChunk of generateAnswerStream(question, workingChunks, fitted.history, null, traceRaw.calculations)) {
     fullAnswer += textChunk;
     yield { type: 'chunk', text: textChunk };
   }

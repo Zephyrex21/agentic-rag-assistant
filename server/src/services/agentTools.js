@@ -1,7 +1,8 @@
 const { guestDemoIds } = require('./guestScope');
 const documentStore = require('../db/documentStore');
+const { OPERATIONS } = require('./calculator');
 
-// OpenAI/Groq-compatible function-calling schemas. Deliberately small - two
+// OpenAI/Groq-compatible function-calling schemas. Deliberately small - three
 // read-only tools - because this is a RETRIEVAL PLANNER, not a general
 // agent: its only job is deciding what to search for, never acting on the
 // user's behalf or writing anything. That narrow scope is what makes it
@@ -33,6 +34,17 @@ const TOOL_DEFINITIONS = [
       description:
         'List the names of documents currently available to search, without searching their content. Use this for meta-questions like "what documents do I have" or to confirm a document exists before scoping a search to it.',
       parameters: { type: 'object', properties: {}, required: [] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'calculate',
+      description: 'Compute arithmetic using numeric operands found in prior retrieved passages or explicitly supplied in the user question. At least one operand must occur in a retrieved passage. Search first. percent_change uses left as baseline; percent_of returns left × right / 100.',
+      parameters: { type: 'object', properties: {
+        operation: { type: 'string', enum: OPERATIONS },
+        left: { type: 'number' }, right: { type: 'number' },
+      }, required: ['operation', 'left', 'right'], additionalProperties: false },
     },
   },
 ];

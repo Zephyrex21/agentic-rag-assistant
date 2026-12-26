@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Zap,
   Copy,
+  Calculator,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { PipelineTrace, TraceStage, TraceChunkRef, AgentStep } from '../../lib/types';
@@ -325,6 +326,17 @@ function StageDetail({ stage }: { stage: TraceStage }) {
 
 /** One tool-call step in the planning stage's step list, or the "searched again" list under a revision. */
 function PlanStepRow({ step }: { step: AgentStep }) {
+  if (step.tool === 'calculate') {
+    return (
+      <li className="flex flex-col gap-1 rounded-md px-2 py-1" style={{ background: 'var(--surface)' }}>
+        <div className="flex items-center justify-between gap-2 text-ink">
+          <span className="flex items-center gap-1.5"><Calculator size={11} className="shrink-0 text-accent" /> Calculation</span>
+          <span className="shrink-0 font-mono text-[10px] text-ink-muted">{formatMs(step.durationMs)}</span>
+        </div>
+        <span className="break-words pl-[17px] text-ink-muted">{step.query}</span>
+      </li>
+    );
+  }
   if (step.tool === 'list_documents') {
     return (
       <li className="flex items-center justify-between gap-2 rounded-md px-2 py-1" style={{ background: 'var(--surface)' }}>
@@ -505,3 +517,4 @@ export function PipelineInspectorTrigger({ trace }: { trace: PipelineTrace }) {
     </Dialog.Root>
   );
 }
+

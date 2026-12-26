@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '../context/ThemeContext';
+import { Hero } from '../components/hero/Hero';
 import { KnowledgeOrb } from '../components/hero/KnowledgeOrb';
 import { FeaturesSection } from '../components/hero/FeaturesSection';
 
@@ -24,6 +25,13 @@ function renderScene() {
 }
 
 describe('Interactive homepage', () => {
+  it('displays the new product identity without the old Signal branding', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    render(<ThemeProvider><Hero onEnter={() => {}} /></ThemeProvider>);
+    expect(screen.getByRole('link', { name: 'Agentic Knowledge Engine home' })).toBeVisible();
+    expect(screen.getAllByText('Agentic Knowledge Engine')).toHaveLength(2);
+    expect(screen.queryByText('Signal')).toBeNull();
+  });
   it('lets users select and advance stages without canvas support', () => {
     renderScene();
     fireEvent.click(screen.getByRole('button', { name: 'Rank' }));
@@ -74,3 +82,4 @@ describe('Interactive homepage', () => {
     expect(enter).not.toHaveBeenCalled();
   });
 });
+
