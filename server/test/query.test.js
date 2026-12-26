@@ -16,7 +16,7 @@ const app = require('../src/app');
 function parseSse(rawBody) {
   return rawBody
     .split('\n\n')
-    .filter(Boolean)
+    .filter((block) => block && !block.startsWith(':'))
     .map((block) => {
       const eventMatch = block.match(/^event: (.+)$/m);
       const dataMatch = block.match(/^data: (.+)$/m);
@@ -48,6 +48,8 @@ test('POST /api/query - streams sources, chunks, and a final done event', async 
 
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.headers['content-type'], 'text/event-stream');
+  assert.strictEqual(res.headers['x-accel-buffering'], 'no');
+  assert.match(res.headers['cache-control'], /no-transform/);
 
   const events = parseSse(res.text);
   assert.strictEqual(events[0].event, 'sources');

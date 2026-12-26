@@ -26,7 +26,8 @@ router.post('/', enforceGuestQueryLimit, async (req, res) => {
   }
 
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Connection', 'keep-alive');
   // Without this, Node can buffer small/infrequent writes (Nagle's algorithm)
   // instead of flushing them immediately - the exact bug that made SSE
@@ -34,6 +35,7 @@ router.post('/', enforceGuestQueryLimit, async (req, res) => {
   // the server had already written and ended the response on its end.
   req.socket.setNoDelay(true);
   res.flushHeaders?.();
+  res.write(': connected\n\n');
 
   let clientDisconnected = false;
   res.on('close', () => {

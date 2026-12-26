@@ -127,12 +127,14 @@ router.post('/:id/messages', enforceGuestQueryLimit, async (req, res) => {
   // From here on, the response is SSE - errors get sent as an `error` event
   // instead of an HTTP error status, since headers are already committed.
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Connection', 'keep-alive');
   // Without this, Node can buffer small/infrequent writes (Nagle's algorithm)
   // instead of flushing them immediately - see query.js for the full story.
   req.socket.setNoDelay(true);
   res.flushHeaders?.();
+  res.write(': connected\n\n');
 
   let clientDisconnected = false;
   res.on('close', () => {

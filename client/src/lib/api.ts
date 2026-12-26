@@ -8,6 +8,7 @@ import type {
   Source,
 } from './types';
 import { friendlyServerMessage, UNREACHABLE_MESSAGE } from './errors';
+import { createStreamPresenter } from './streamPresenter';
 
 // Shown when a streamed answer fails in a way we can't classify.
 const STREAM_ERROR_FALLBACK = 'Something went wrong while answering. Please try again.';
@@ -498,7 +499,7 @@ export interface StreamCallbacks {
   onError?: (message: string) => void;
 }
 
-async function consumeSseStream(res: Response, callbacks: StreamCallbacks) {
+export async function consumeSseStream(res: Response, callbacks: StreamCallbacks) {
   if (!res.body) {
     callbacks.onError?.('No response body received.');
     return;
@@ -506,43 +507,58 @@ async function consumeSseStream(res: Response, callbacks: StreamCallbacks) {
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
+  const presenter = createStreamPresenter((text) => callbacks.onChunk?.(text));
   let buffer = '';
+  let finalized = false;
+  let failed = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    // SSE events are separated by a blank line; each event has "event: name"
-    // and "data: {...}" lines within it.
-    let boundary = buffer.indexOf('\n\n');
-    while (boundary !== -1) {
-      const rawEvent = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-
-      let eventName = 'message';
-      let dataLine = '';
-      for (const line of rawEvent.split('\n')) {
-        if (line.startsWith('event: ')) eventName = line.slice(7).trim();
-        else if (line.startsWith('data: ')) dataLine = line.slice(6);
-      }
-
-      if (dataLine) {
-        try {
-          const data = JSON.parse(dataLine);
-          if (eventName === 'sources') callbacks.onSources?.(data.sources);
-          else if (eventName === 'chunk') callbacks.onChunk?.(data.text);
-          else if (eventName === 'done') callbacks.onDone?.(data);
-          else if (eventName === 'verified') callbacks.onVerified?.(data);
-          else if (eventName === 'revision_available') callbacks.onRevisionAvailable?.(data);
-          else if (eventName === 'error') callbacks.onError?.(friendlyServerMessage(data.message, STREAM_ERROR_FALLBACK));
-        } catch {
-          // malformed event - skip it rather than breaking the whole stream
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.match(/\r?\n\r?\n/);
+      while (boundary?.index !== undefined) {
+        const rawEvent = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+        let eventName = 'message';
+        let dataLine = '';
+        for (const line of rawEvent.split(/\r?\n/)) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLine += (dataLine ? '\n' : '') + line.slice(5).trimStart();
         }
+        if (dataLine) {
+          let data;
+          try { data = JSON.parse(dataLine); } catch { data = null; }
+          if (data) {
+            if (eventName === 'sources') callbacks.onSources?.(data.sources);
+            else if (eventName === 'chunk' && !finalized) presenter.push(data.text);
+            else if (eventName === 'done' && !finalized) {
+              // Drain the real received text before replacing the placeholder
+              // with the final server message ID. Keep verification in order.
+              await presenter.finish();
+              finalized = true;
+              callbacks.onDone?.(data);
+            } else if (eventName === 'verified' && finalized) callbacks.onVerified?.(data);
+            else if (eventName === 'revision_available' && finalized) callbacks.onRevisionAvailable?.(data);
+            else if (eventName === 'error' && !finalized) {
+              failed = true;
+              presenter.cancel();
+              callbacks.onError?.(friendlyServerMessage(data.message, STREAM_ERROR_FALLBACK));
+              return;
+            }
+          }
+        }
+        boundary = buffer.match(/\r?\n\r?\n/);
       }
-
-      boundary = buffer.indexOf('\n\n');
     }
+    if (!finalized && !failed) callbacks.onError?.('The answer stream ended unexpectedly. Please try again.');
+  } catch {
+    if (!finalized && !failed) callbacks.onError?.(STREAM_ERROR_FALLBACK);
+  } finally {
+    presenter.cancel();
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 

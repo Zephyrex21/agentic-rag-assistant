@@ -19,7 +19,7 @@ export function ChatPanel() {
   const lastMessage = messages?.[messages.length - 1];
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView({ behavior: lastMessage?.isStreaming ? 'auto' : 'smooth' });
     // lastMessage?.content.length is the key addition here - without it,
     // the view wouldn't auto-scroll as streamed text grows, since the
     // message COUNT doesn't change during streaming, only its content does.

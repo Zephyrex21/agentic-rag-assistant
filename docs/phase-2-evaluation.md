@@ -15,8 +15,10 @@ Initial manual smoke on 2026-12-26: Team plan $34/month and 10 seats, one cited 
 
 ## Next evaluation work
 
-Expand the existing 14-question golden set into a larger, versioned corpus with paraphrases, cross-document synthesis, negatives, distractors and adversarial prompts. Run the full suite on an authorized evaluation account or isolated local environment rather than circumventing public guest limits. Record first answer and revision separately, judge coverage, latency, failure rate and citation support. Compare retrieval variants on identical fixtures; publish measured results rather than predicted scores.
+The golden set has been expanded from 14 to 45 cases. Continue expanding into a larger, versioned multi-document corpus with paraphrases, cross-document synthesis, negatives, distractors and adversarial prompts. Run the full suite on an authorized evaluation account or isolated local environment rather than circumventing public guest limits. Record first answer and revision separately, judge coverage, latency, failure rate and citation support. Compare retrieval variants on identical fixtures; publish measured results rather than predicted scores.
 
 ## Data reset note
 
 Supabase's previous document records and cached answers were cleared. The old vector index still reported extra records after document deletion. They are excluded by the ready-document ownership/allowlist check, but physical orphan cleanup needs a verified Pinecone administrative operation on the dedicated RAG index. Do not delete an entire index unless its scope has been confirmed.
+
+Streaming UX regression: production transport was measured delivering 510+ SSE events in roughly 0.6 s after retrieval. The client now displays genuine incoming deltas at a readable cadence, drains before the done event, and keeps verification ordered. This is presentation pacing; upstream retrieval still takes time.

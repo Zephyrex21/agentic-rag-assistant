@@ -40,7 +40,7 @@ export function MessageBubble({ message }: { message: Message }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       className="flex gap-3"
@@ -55,13 +55,13 @@ export function MessageBubble({ message }: { message: Message }) {
         <Sparkles size={13} />
       </div>
       <div className="min-w-0 max-w-[85%] flex-1">
-        <AnimatePresence mode="wait">
+        <>
           {showSearching ? (
-            <motion.div key="searching" exit={{ opacity: 0 }}>
+            <div key="searching">
               <SearchingIndicator />
-            </motion.div>
+            </div>
           ) : (
-            <motion.div key="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            <div key="content">
               <AnswerText content={message.content} sources={message.sources} animateCitations={!message.isStreaming} />
               {message.isStreaming && <StreamingCursor />}
               {!message.isStreaming && (
@@ -80,9 +80,9 @@ export function MessageBubble({ message }: { message: Message }) {
                   )}
                 </>
               )}
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+        </>
       </div>
     </motion.div>
   );
