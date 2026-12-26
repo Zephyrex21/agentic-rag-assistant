@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const ENV_KEYS = ['SENDGRID_API_KEY', 'SENDGRID_FROM', 'RESEND_API_KEY', 'RESEND_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'];
+const ENV_KEYS = ['EMAIL_PROVIDER', 'BREVO_API_KEY', 'BREVO_FROM', 'SENDGRID_API_KEY', 'SENDGRID_FROM', 'RESEND_API_KEY', 'RESEND_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'];
 let savedEnv;
 
 test.beforeEach(() => {
@@ -100,7 +100,7 @@ test('sendOtpEmail - prefers Resend (a plain HTTPS call) over SMTP when both are
   const body = JSON.parse(capturedInit.body);
   assert.deepStrictEqual(body.to, ['person@example.com']);
   assert.match(body.text, /123456/, 'FAIL: the code itself must be in the email content');
-  assert.strictEqual(body.from, 'RAG Assistant <onboarding@resend.dev>', 'FAIL: expected the default Resend sender when RESEND_FROM is unset');
+  assert.strictEqual(body.from, 'Agentic Knowledge Engine <onboarding@resend.dev>', 'FAIL: expected the default Resend sender when RESEND_FROM is unset');
 });
 
 test('sendOtpEmail - a non-2xx Resend response throws a sanitized provider status', async (t) => {
@@ -198,4 +198,43 @@ test('production without providers never logs or accepts an OTP', async (t) => {
   } finally {
     if (old === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = old;
   }
+});
+
+
+test('explicit provider avoids stale fallback credentials and reports safe failure', async (t) => {
+  process.env.EMAIL_PROVIDER = 'sendgrid';
+  process.env.SENDGRID_API_KEY = 'test';
+  process.env.SENDGRID_FROM = 'verified@example.com';
+  process.env.RESEND_API_KEY = 'fallback';
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (url)=>{calls.push(url);return new Response('secret provider detail',{status:401});});
+  const emailService=require('../src/services/emailService');
+  await assert.rejects(emailService.sendOtpEmail('recipient@example.com','123456'),/SendGrid 401/);
+  assert.deepEqual(calls,['https://api.sendgrid.com/v3/mail/send']);
+});
+
+test('selected but unconfigured provider fails without making delivery calls', async (t) => {
+  process.env.EMAIL_PROVIDER='sendgrid';
+  process.env.RESEND_API_KEY='test';
+  t.mock.method(globalThis,'fetch',async()=>assert.fail('unexpected provider call'));
+  const emailService=require('../src/services/emailService');
+  assert.equal(emailService.isConfigured(),false);
+  await assert.rejects(emailService.sendOtpEmail('recipient@example.com','123456'),/not configured/);
+});
+
+test('Brevo HTTPS sends branded OTP only to the requested address', async (t) => {
+  process.env.EMAIL_PROVIDER='brevo';
+  process.env.BREVO_API_KEY='test-brevo';
+  process.env.BREVO_FROM='verified@example.com';
+  let captured;
+  t.mock.method(globalThis,'fetch',async(url, init)=>{captured={url,init};return new Response('{"messageId":"accepted"}',{status:201});});
+  const emailService=require('../src/services/emailService');
+  await emailService.sendOtpEmail('recipient@example.com','123456');
+  assert.equal(captured.url,'https://api.brevo.com/v3/smtp/email');
+  assert.equal(captured.init.headers['api-key'],'test-brevo');
+  const body=JSON.parse(captured.init.body);
+  assert.equal(body.sender.email,'verified@example.com');
+  assert.deepEqual(body.to,[{email:'recipient@example.com'}]);
+  assert.match(body.htmlContent,/Agentic Knowledge Engine/);
+  assert.match(body.htmlContent,/123456/);
 });

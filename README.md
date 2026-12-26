@@ -12,7 +12,7 @@
 
 # Agentic Knowledge Engine
 
-A full-stack retrieval-augmented generation system where every answer traces back to its exact source. Built to go beyond a basic "embed and search" wrapper — a tool-calling agent that decides for itself whether/how many times to search, hybrid retrieval with reranking underneath it, and self-verification with visible corrections, wrapped in a real product UI with live streaming, verifiable citations, and a per-query pipeline inspector.
+A full-stack retrieval-augmented generation system designed to cite the source passages behind grounded answers. Built to go beyond a basic "embed and search" wrapper — a tool-calling agent that decides for itself whether/how many times to search, hybrid retrieval with reranking underneath it, and self-verification with visible corrections, wrapped in a real product UI with live streaming, verifiable citations, and a per-query pipeline inspector.
 
 **Stack:** Node.js/Express · React (Vite) · TypeScript · Groq · Jina AI · Pinecone · Supabase
 
@@ -111,6 +111,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: optional
 - **Cross-document evidence coverage** — comparative questions prioritize distinct retrieved documents within existing candidate and prompt budgets, preserve independent source citations and explicitly flag conflicting or missing evidence. See [Phase 6](docs/phase-6-cross-document-intelligence.md).
 - **Quota-conscious document analysis** — evidence briefs, cited summaries, exact fact extraction and section-aware evidence ordering reuse the existing token budget and retrieval calls. Planner queries no longer incur secondary expansion by default. See [Phase 7](docs/phase-7-efficient-document-analysis.md).
 - **Free-tier safeguards** — request-scoped embedding reuse, bounded active question streams, Jina request timeouts and restricted deep health diagnostics. See [Phase 8](docs/phase-8-free-tier-reliability.md).
+- **Release refinements** — offline evidence evaluation, accessible mobile workspace, atomic OTP consumption and optional Brevo HTTPS email delivery. See [Phases 9–12](docs/phase-9-12-release.md).
 
 **Retrieval & answering**
 - **Agentic retrieval planning** — a tool-calling model decides whether a question needs searching at all, and how many times, via bounded read-only tools (`search_documents`, `list_documents`, `calculate`) rather than a fixed one-search-per-question sequence. A multi-part comparison question can request additional focused searches when needed; small talk gets none, without ever letting the model answer content questions from its own parametric knowledge (see `agenticRag.js`'s planner system prompt for the exact groundedness guarantee this relies on)
@@ -124,7 +125,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: optional
 - Streaming responses via Server-Sent Events — answers appear token-by-token
 - Cross-family model fallback (generation/utility calls automatically retry on a different model family if the primary is decommissioned - see `modelFallback.js`), plus a separate provider-level fallback (Mistral) if Groq itself is unreachable, not just a single model. Agentic planning failures fall back to the deterministic fixed pipeline automatically, transparent to the person asking
 - **Semantic answer cache** — before running the pipeline at all, checks whether a semantically equivalent question was already asked (and already verified) within the same owner + document scope; a hit skips rewriting, expansion, retrieval, reranking, generation, *and* verification entirely, at the cost of one embedding call + one Pinecone query per question either way. Cache vectors live in their own Pinecone namespace, fully isolated from document chunks. A same-structure-different-entity pair ("accuracy of E5" vs. "accuracy of E6") is rejected even at high embedding similarity by a separate, zero-cost distinguishing-token check, not similarity score alone - see `answerCache.js`. A hit shows up in the Pipeline Trace inspector like any other stage, not hidden
-- A golden-set evaluation harness (`npm run eval`) scoring retrieval precision, answer faithfulness (LLM-as-judge), and abstention accuracy against a fictional document designed so the model can't cheat with training-data knowledge - runs unchanged against either retrieval mode, since it talks to the HTTP API, not the internals
+- A quota-conscious evaluation harness (`npm run eval`) validates the 45-case fictional reference corpus offline and optionally measures retrieval, cited evidence, answer coverage and abstention signals against the running API; it makes no additional judge-model calls
 - **Pipeline observability** — every answer carries a stage-by-stage trace built from data the pipeline already produces, at no extra API cost. Fixed-pipeline traces show rewrite → expansion → retrieval → dedup → rerank → generation → verification; agentic traces show the planner's actual tool calls (which queries it chose, how many passages each found) in place of the fixed sequence. Inspectable per-message in the UI (see below), not just in server logs
 
 **Conversations**
@@ -317,23 +318,27 @@ npm run test:watch # watch mode while developing
 
 ## Evaluation
 
-Everything above tests *code* - this tests whether the RAG pipeline is actually good at its job, which is a fundamentally different question that pure unit tests can't answer. It needs a running server and real provider keys (unlike every other test in this project, mocking the retrieval/generation here would make the "evaluation" measure nothing real), so it's a manual tool rather than a CI step:
+The versioned fictional golden set includes 45 cases (34 answerable, 11 abstention). Default evaluation checks that expected answer facts survive production Markdown chunking, without external requests.
 
 ```bash
 cd server
-npm run dev      # in one terminal - the eval harness talks to a live server
-npm run eval     # in another terminal
+npm run eval
 ```
 
-It runs 14 golden questions against a small **fictional** document (`eval/golden-document.md` - an invented company, invented numbers) and scores three things:
+For a small, explicitly authorized live evaluation, use an existing ingested matching reference document. No upload or judge-model calls are performed by the runner.
 
-- **Retrieval** - deterministic check for whether the expected facts actually made it into the *retrieved chunks*, independent of what the LLM did with them. A low score here means the problem is retrieval, not generation.
-- **Faithfulness & completeness** - LLM-as-judge (Groq grades the system's own answer against what was retrieved). This is the same technique the app's own self-verification feature uses live, per-query - the eval harness just runs it offline, in batch, against a fixed known-answer set instead of one query at a time.
-- **Abstention accuracy** - a third of the golden set is deliberately *unanswerable* from the document, including one trap question that presupposes a fact never stated. Correct behavior is declining to answer, not guessing.
+```bash
+EVAL_SERVER_URL=http://localhost:5000 EVAL_DOCUMENT_ID=your-document-id npm run eval -- --live
+```
 
-The document is invented specifically so an LLM can't get questions right from its own training data - a real-world topic would make it impossible to tell whether the *system* is grounding its answers correctly or the *model* just already knew the answer. A full per-question report is written to `eval/last-report.json` after each run.
+Default live mode asks two cases (one factual and one abstention). Select case IDs using `EVAL_CASE_IDS`; guests are limited to two, authenticated evaluation accounts can explicitly select up to ten with `EVAL_LIMIT` and `EVAL_SESSION_TOKEN`. The runner stops at the first request failure; use your authorized account and respect the service limits. Never commit credentials or production answer captures.
 
-The judge uses `GENERATION_MODEL` by default (override with `EVAL_JUDGE_MODEL`), not the lighter `UTILITY_MODEL` - grading with several conditional criteria at once turned out to be a harder reasoning task than expected for a small/fast model, which tended to echo the prompt's example numbers verbatim instead of actually grading (a real bug caught by running this against a live server - every question scored an identical, suspicious 0%). The harness now also auto-flags that specific failure mode if it ever recurs, rather than silently reporting a degenerate result as if it were real.
+- **Retrieval coverage:** expected facts found among retrieved passages.
+- **Cited evidence coverage:** expected facts found in passages the answer actually references, separately from answer coverage and citation validity.
+- **Abstention:** a heuristic signal for unanswerable cases; a human must verify that the answer did not invent a fact.
+- **First vs. revised answer:** reported separately. No correction can retroactively improve the first-answer score.
+
+The offline reference audit found 34/34 answerable cases preserved after chunking. This is not a measured live RAG accuracy or semantic faithfulness score. See [evaluation and release notes](docs/phase-9-12-release.md).
 
 ## Deployment
 
@@ -341,7 +346,7 @@ Two services to deploy: the Node/Express backend and the static Vite/React front
 
 ### 1. Database (once, before either service)
 
-Run all four `server/supabase/*.sql` files against your **production** Supabase project (same steps as local setup) — a separate Supabase project than the one you used for local dev, if you want to keep them independent.
+Run the `server/supabase/*.sql` migrations in order against your **production** Supabase project (same steps as local setup) — a separate Supabase project than the one you used for local dev, if you want to keep them independent.
 
 ### 2. Backend
 
@@ -393,7 +398,7 @@ A few things worth knowing about the trust model here, beyond CORS/access-key ab
 - `GET /health` remains public and provider-free. In production, deep connectivity probes require the optional `HEALTH_DIAGNOSTICS_KEY` supplied as the `X-Health-Diagnostics-Key` header; without a configured key they are disabled. Authorized checks share results for 60 seconds.
 - Extracted text is sanitized for NULL bytes, unpaired UTF-16 surrogates, and other stray control characters before storage — some PDFs' font/ligature encoding produces these, and Postgres text columns reject them outright ("unsupported Unicode escape sequence") if they aren't stripped first
 - Documents uploaded before `migration_002_hybrid_search.sql` need re-uploading to benefit from hybrid search (their chunks predate the keyword-search index)
-- Jina's free tier caps embedding calls at 2 concurrent requests. Multi-query retrieval and agentic mode can both fire more than 2 in parallel for a single question, so `embeddings.js` queues excess calls behind a concurrency limiter (`JINA_MAX_CONCURRENCY`, default 2) and retries a 429 with backoff (`JINA_MAX_RETRIES`) rather than failing outright - if you're still seeing 429s under real usage, either is safe to raise, or upgrade the Jina key tier (50 concurrent on paid)
+- Jina's free tier caps embedding calls at 2 concurrent requests. Multi-query retrieval and agentic mode can both fire more than 2 in parallel for a single question, so `embeddings.js` queues excess calls behind a concurrency limiter (`JINA_MAX_CONCURRENCY`, default 2) and retries a 429 with backoff (`JINA_MAX_RETRIES`) rather than failing outright - if you're still seeing 429s under real usage, keep these bounded to your provider quota; increasing concurrency can make 429s worse
 - Embeddings deliberately have NO cross-provider fallback (unlike generation, which falls back across models and even providers). A second embedding provider isn't a drop-in swap the way a second chat model is: two providers' embeddings live in different vector spaces, so a document indexed with one provider can't be searched correctly by a query embedded with another, even at the same output dimension (this bit the project once already, in the Gemini→Jina migration below) - a genuine dual-provider setup would mean indexing every document with both providers into separate namespaces and picking one consistently for a given search, not just retrying the query embedding on a different API
 - This project originally used Gemini for both embeddings and generation; it now uses Jina AI for embeddings and Groq for generation, after Gemini's newly-issued API keys started hitting a Google-side authentication rollout issue. If you have documents ingested under the old Gemini setup, **re-upload them** — Jina's embeddings live in a different vector space than Gemini's, so old vectors in Pinecone won't retrieve correctly against new Jina-embedded queries even though both happen to use 768 dimensions.
 - Broad-question detection (`BROAD_QUESTION_RE` in `rag.js`, which widens retrieval for summary/overview-style questions) is English-only by default, plus a small built-in set of Hindi/Hinglish phrasings — a regex genuinely can't cover every language's way of signaling "this is a broad question" without risking false-positives on ordinary narrow questions. `BROAD_QUESTION_EXTRA_TERMS` lets you extend it for another language via env var, but this is inherently a heuristic, not real language understanding

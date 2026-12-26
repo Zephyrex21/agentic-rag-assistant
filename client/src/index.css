@@ -224,7 +224,7 @@ body {
 /* Product motion and surface language */
 .feature-tile { transition: border-color .2s, box-shadow .2s, transform .2s; }
 @media(hover:hover){.feature-tile:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--border-color));box-shadow:var(--shadow-md);transform:translateY(-3px)}}
-.workspace-shell { background: var(--bg); }
+.workspace-shell { background: var(--bg); height: 100svh; height: 100dvh; }
 .workspace-surface { background: var(--surface); border: 1px solid var(--border-color); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-xs); }
 
 /* The theme button animates a circular reveal when view transitions are available. */

@@ -42,7 +42,7 @@ export function Composer({ onSend, disabled }: { onSend: (text: string) => void;
         }}
         placeholder="Ask a question about your documents..."
         rows={1}
-        className="max-h-40 min-h-[46px] flex-1 resize-none bg-transparent px-3 py-3 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
+        className="max-h-40 min-h-[46px] min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base sm:text-[15px] leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
       />
       <motion.button
         type="submit"
@@ -74,3 +74,4 @@ export function Composer({ onSend, disabled }: { onSend: (text: string) => void;
     </form>
   );
 }
+

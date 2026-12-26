@@ -122,6 +122,7 @@ test('POST /api/auth/otp/verify - an expired code is rejected and cleaned up', a
   let deletedEmail = null;
   t.mock.method(otpStore, 'deleteByEmail', async (email) => {
     deletedEmail = email;
+    return true;
   });
 
   const res = await request(app).post('/api/auth/otp/verify').send({ email: 'real@example.com', code: '123456' });
@@ -161,6 +162,7 @@ test('POST /api/auth/otp/verify - hitting the attempt limit invalidates the code
   let deletedEmail = null;
   t.mock.method(otpStore, 'deleteByEmail', async (email) => {
     deletedEmail = email;
+    return true;
   });
 
   const res = await request(app).post('/api/auth/otp/verify').send({ email: 'real@example.com', code: '999999' });
@@ -179,6 +181,7 @@ test('POST /api/auth/otp/verify - the correct code signs in (creating the accoun
   let deletedEmail = null;
   t.mock.method(otpStore, 'deleteByEmail', async (email) => {
     deletedEmail = email;
+    return true;
   });
   t.mock.method(userStore, 'findOrCreateByEmail', async (email) => ({ id: 'user-1', email, createdAt: 'now' }));
 
@@ -261,7 +264,7 @@ test('POST /api/auth/otp/verify -> the returned token immediately works as a Bea
     attempts: 0,
     expiresAt: new Date(Date.now() + 60000).toISOString(),
   }));
-  t.mock.method(otpStore, 'deleteByEmail', async () => {});
+  t.mock.method(otpStore, 'deleteByEmail', async () => true);
   t.mock.method(userStore, 'findOrCreateByEmail', async (email) => ({ id: 'user-1', email, createdAt: 'now' }));
   t.mock.method(userStore, 'findById', async (id) => ({ id, email: 'new@example.com' }));
 
@@ -285,4 +288,14 @@ test('GET /api/auth/me - a cookie for a since-deleted account resolves as a gues
   const res = await request(app).get('/api/auth/me').set('Cookie', `session=${token}`);
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.user, null);
+});
+
+
+test('a concurrent correct OTP verification cannot create a second session', async (t) => {
+  t.mock.method(otpStore,'findByEmail',async()=>({codeHash:otp.hashCode('123456'),attempts:0,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+60_000).toISOString()}));
+  t.mock.method(otpStore,'deleteByEmail',async()=>false);
+  t.mock.method(userStore,'findOrCreateByEmail',async()=>assert.fail('spent code cannot create a session'));
+  const res=await request(app).post('/api/auth/otp/verify').send({email:'new@example.com',code:'123456'});
+  assert.equal(res.status,400);
+  assert.equal(res.body.error.code,'OTP_NOT_FOUND');
 });

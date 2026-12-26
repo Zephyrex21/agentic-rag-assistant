@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const { parseIntEnv } = require('../utils/envConfig');
 
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const SENDGRID_API_URL = 'https://api.sendgrid.com/v3/mail/send';
 
@@ -36,17 +37,28 @@ function smtpConfigured() {
   return Boolean(readEnv('SMTP_HOST') && readEnv('SMTP_USER') && readEnv('SMTP_PASS'));
 }
 
+function brevoConfigured() {
+  return Boolean(readEnv('BREVO_API_KEY') && readEnv('BREVO_FROM'));
+}
+function selectedProvider() {
+  return (readEnv('EMAIL_PROVIDER') || 'auto').toLowerCase();
+}
 function isConfigured() {
-  return sendgridConfigured() || resendConfigured() || smtpConfigured();
+  const provider = selectedProvider();
+  if (provider === 'brevo') return brevoConfigured();
+  if (provider === 'sendgrid') return sendgridConfigured();
+  if (provider === 'resend') return resendConfigured();
+  if (provider === 'smtp') return smtpConfigured();
+  return provider === 'auto' && (brevoConfigured() || sendgridConfigured() || resendConfigured() || smtpConfigured());
 }
 
 function otpEmailContent(code) {
   return {
-    subject: `${code} is your RAG Assistant sign-in code`,
+    subject: `${code} is your Agentic Knowledge Engine sign-in code`,
     text: `Your sign-in code is ${code}\n\nIt expires in 10 minutes. If you didn't request this, you can safely ignore this email.`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 420px; margin: 0 auto; padding: 32px 24px; color: #1a1a1a;">
-        <p style="font-size: 14px; color: #6b6b6b; margin: 0 0 8px;">RAG Assistant</p>
+        <p style="font-size: 14px; color: #6b6b6b; margin: 0 0 8px;">Agentic Knowledge Engine</p>
         <h1 style="font-size: 20px; margin: 0 0 20px;">Your sign-in code</h1>
         <div style="font-size: 32px; font-weight: 700; letter-spacing: 6px; background: #f4f4f4; border-radius: 10px; padding: 16px 20px; text-align: center; margin-bottom: 20px;">${code}</div>
         <p style="font-size: 13px; color: #6b6b6b; line-height: 1.5;">
@@ -79,7 +91,7 @@ async function sendViaSendgrid(email, code) {
     },
     body: JSON.stringify({
       personalizations: [{ to: [{ email }] }],
-      from: { email: readEnv('SENDGRID_FROM'), name: 'RAG Assistant' },
+      from: { email: readEnv('SENDGRID_FROM'), name: 'Agentic Knowledge Engine' },
       subject,
       content: [
         { type: 'text/plain', value: text },
@@ -106,7 +118,7 @@ async function sendViaSendgrid(email, code) {
  */
 async function sendViaResend(email, code) {
   const { subject, text, html } = otpEmailContent(code);
-  const from = readEnv('RESEND_FROM') || 'RAG Assistant <onboarding@resend.dev>';
+  const from = readEnv('RESEND_FROM') || 'Agentic Knowledge Engine <onboarding@resend.dev>';
 
   const res = await fetch(RESEND_API_URL, {
     method: 'POST',
@@ -122,6 +134,20 @@ async function sendViaResend(email, code) {
     const body = await res.text().catch(() => '');
     throw new Error(`Resend API responded ${res.status}: ${body || res.statusText}`);
   }
+}
+
+// HTTPS delivery works on free Render without SMTP ports or additional SDKs.
+async function sendViaBrevo(email, code) {
+  const { subject, html } = otpEmailContent(code);
+  const response = await fetch(BREVO_API_URL, {
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+    headers: { 'api-key': readEnv('BREVO_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ sender: { name: 'Agentic Knowledge Engine', email: readEnv('BREVO_FROM') }, to: [{ email }], subject, htmlContent: html }),
+  });
+  if (!response.ok) throw new Error(`Brevo API responded ${response.status}`);
+  const result = await response.json();
+  if (typeof result?.messageId !== 'string' || !result.messageId) throw new Error('Brevo delivery not acknowledged');
 }
 
 function getSmtpTransporter() {
@@ -150,13 +176,17 @@ async function sendViaSmtp(email, code) {
 /** Try each configured provider in order; never log OTPs in production. */
 async function sendOtpEmail(email, code) {
   const providers = [
+    ['Brevo', brevoConfigured, sendViaBrevo],
     ['SendGrid', sendgridConfigured, sendViaSendgrid],
     ['Resend', resendConfigured, sendViaResend],
     ['SMTP', smtpConfigured, sendViaSmtp],
   ];
   const failures = [];
+  const selected = selectedProvider();
+  if (!['auto', 'brevo', 'sendgrid', 'resend', 'smtp'].includes(selected)) throw new Error('Email delivery unavailable (invalid EMAIL_PROVIDER)');
+  if (selected !== 'auto' && !isConfigured()) throw new Error('Email delivery unavailable (selected provider not configured)');
   for (const [name, configured, send] of providers) {
-    if (!configured()) continue;
+    if ((selected !== 'auto' && selected !== name.toLowerCase()) || !configured()) continue;
     try {
       await send(email, code);
       console.info('[email] OTP accepted by ' + name);
@@ -181,4 +211,5 @@ async function sendOtpEmail(email, code) {
   console.log(`[email] (dev mode, not actually sent) OTP code for ${email}: ${code}`);
 }
 
-module.exports = { sendOtpEmail, isConfigured, sendgridConfigured, resendConfigured, smtpConfigured };
+module.exports = { sendOtpEmail, isConfigured, sendgridConfigured, resendConfigured, smtpConfigured, brevoConfigured };
+

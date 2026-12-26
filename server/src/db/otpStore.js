@@ -1,4 +1,4 @@
-const { getSupabase } = require('./supabaseClient');
+const supabaseClient = require('./supabaseClient');
 
 const TABLE = 'otp_codes';
 
@@ -22,7 +22,7 @@ function fromDb(row) {
  * OTP_EXPIRY_MS actually promises.
  */
 async function upsert({ email, codeHash, expiresAt }) {
-  const supabase = getSupabase();
+  const supabase = supabaseClient.getSupabase();
   const { error } = await supabase.from(TABLE).upsert(
     {
       email: email.toLowerCase().trim(),
@@ -37,7 +37,7 @@ async function upsert({ email, codeHash, expiresAt }) {
 }
 
 async function findByEmail(email) {
-  const supabase = getSupabase();
+  const supabase = supabaseClient.getSupabase();
   const { data, error } = await supabase
     .from(TABLE)
     .select('*')
@@ -50,25 +50,28 @@ async function findByEmail(email) {
 /** Bumps the attempt counter after a wrong code - returns the NEW count, so
  * the caller can compare it against the max in one round trip instead of a
  * separate read-after-write. */
-async function incrementAttempts(email) {
-  const supabase = getSupabase();
-  const current = await findByEmail(email);
-  const nextAttempts = (current?.attempts || 0) + 1;
-  const { error } = await supabase
-    .from(TABLE)
-    .update({ attempts: nextAttempts })
-    .eq('email', email.toLowerCase().trim());
+async function incrementAttempts(email, expected) {
+  const current = expected || await findByEmail(email);
+  if (!current) return null;
+  const nextAttempts = current.attempts + 1;
+  const { data, error } = await supabaseClient.getSupabase().from(TABLE).update({ attempts: nextAttempts })
+    .eq('email', email.toLowerCase().trim()).eq('code_hash', current.codeHash)
+    .eq('created_at', current.createdAt).eq('attempts', current.attempts)
+    .select('attempts').maybeSingle();
   if (error) throw new Error(`otpStore.incrementAttempts failed: ${error.message}`);
-  return nextAttempts;
+  return data?.attempts ?? null;
 }
 
-/** Called after a successful verify (the code is now spent - a second
- * verify with the same code must fail) and also used to explicitly
- * invalidate a code (e.g. once the attempt limit is hit). */
-async function deleteByEmail(email) {
-  const supabase = getSupabase();
-  const { error } = await supabase.from(TABLE).delete().eq('email', email.toLowerCase().trim());
+// Conditional deletion prevents stale verifications deleting a newly issued
+// code. Returning a row is the atomic single-use proof for successful login.
+async function deleteByEmail(email, expected, consume = false) {
+  let query = supabaseClient.getSupabase().from(TABLE).delete().eq('email', email.toLowerCase().trim());
+  if (expected) query = query.eq('code_hash', expected.codeHash).eq('created_at', expected.createdAt);
+  if (consume) query = query.lt('attempts', 5).gt('expires_at', new Date().toISOString());
+  const { data, error } = await query.select('email').maybeSingle();
   if (error) throw new Error(`otpStore.deleteByEmail failed: ${error.message}`);
+  return Boolean(data);
 }
 
 module.exports = { upsert, findByEmail, incrementAttempts, deleteByEmail };
+

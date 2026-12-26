@@ -68,6 +68,10 @@ router.post('/otp/request', async (req, res) => {
   }
   const normalizedEmail = email.trim().toLowerCase();
 
+  if (process.env.NODE_ENV === 'production' && !emailService.isConfigured()) {
+    return errorResponse(res, 503, 'OTP_EMAIL_FAILED', 'Email sign-in is temporarily unavailable. Please try again later.');
+  }
+
   // Split into two separately-caught steps (store, then send) rather than
   // one try/catch around both - a single generic "something went wrong"
   // for either failure is genuinely hard to debug from outside (no direct
@@ -149,19 +153,22 @@ router.post('/otp/verify', async (req, res) => {
       return errorResponse(res, 400, 'OTP_NOT_FOUND', 'That code has expired or was never requested. Request a new one.');
     }
     if (new Date(record.expiresAt).getTime() < Date.now()) {
-      await otpStore.deleteByEmail(normalizedEmail);
+      await otpStore.deleteByEmail(normalizedEmail, record);
       return errorResponse(res, 400, 'OTP_EXPIRED', 'That code has expired. Request a new one.');
     }
     if (record.attempts >= MAX_ATTEMPTS) {
-      await otpStore.deleteByEmail(normalizedEmail);
+      await otpStore.deleteByEmail(normalizedEmail, record);
       return errorResponse(res, 400, 'OTP_TOO_MANY_ATTEMPTS', 'Too many incorrect attempts. Request a new code.');
     }
 
     const matches = otp.hashesMatch(otp.hashCode(code.trim()), record.codeHash);
     if (!matches) {
-      const attemptsNow = await otpStore.incrementAttempts(normalizedEmail);
+      const attemptsNow = await otpStore.incrementAttempts(normalizedEmail, record);
+      if (attemptsNow === null) {
+        return errorResponse(res, 409, 'OTP_CHANGED', 'Your code changed or another verification is in progress. Please try again.');
+      }
       if (attemptsNow >= MAX_ATTEMPTS) {
-        await otpStore.deleteByEmail(normalizedEmail);
+        await otpStore.deleteByEmail(normalizedEmail, record);
         return errorResponse(res, 400, 'OTP_TOO_MANY_ATTEMPTS', 'Too many incorrect attempts. Request a new code.');
       }
       return errorResponse(res, 400, 'OTP_INCORRECT', 'That code is incorrect.', {
@@ -171,7 +178,10 @@ router.post('/otp/verify', async (req, res) => {
 
     // Correct code - it's now spent, so it can never be replayed even
     // within its expiry window.
-    await otpStore.deleteByEmail(normalizedEmail);
+    const consumed = await otpStore.deleteByEmail(normalizedEmail, record, true);
+    if (!consumed) {
+      return errorResponse(res, 400, 'OTP_NOT_FOUND', 'That code has expired or was already used. Request a new one.');
+    }
     const user = await userStore.findOrCreateByEmail(normalizedEmail);
     const token = setSessionCookie(res, user.id);
     // token is returned alongside the cookie - see setSessionCookie's own
@@ -211,3 +221,4 @@ router.get('/me', (req, res) => {
 });
 
 module.exports = { router, TOKEN_TTL };
+

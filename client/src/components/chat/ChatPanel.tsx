@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { AlertCircle, Sparkles, FileText, ListChecks, GitCompare, ClipboardList } from 'lucide-react';
+import { ArrowDown, AlertCircle, Sparkles, FileText, ListChecks, GitCompare, ClipboardList } from 'lucide-react';
 import { useConversations } from '../../context/ConversationsContext';
 import { useAuth } from '../../context/AuthContext';
 import { MessageBubble } from './MessageBubble';
@@ -16,18 +16,19 @@ export function ChatPanel() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
+  const [showLatest, setShowLatest] = useState(false);
 
   const messages = activeConversation?.messages;
   const lastMessage = messages?.[messages.length - 1];
 
   useEffect(() => {
-    if (followRef.current) bottomRef.current?.scrollIntoView({ behavior: lastMessage?.isStreaming ? 'auto' : 'smooth' });
+    if (followRef.current) bottomRef.current?.scrollIntoView({ behavior: lastMessage?.isStreaming || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     // lastMessage?.content.length is the key addition here - without it,
     // the view wouldn't auto-scroll as streamed text grows, since the
     // message COUNT doesn't change during streaming, only its content does.
   }, [messages?.length, lastMessage?.content.length, sending]);
 
-  useEffect(() => { followRef.current = true; }, [activeConversationId]);
+  useEffect(() => { followRef.current = true; setShowLatest(false); }, [activeConversationId]);
 
   if (!activeConversationId) {
     return <EmptyState />;
@@ -40,7 +41,7 @@ export function ChatPanel() {
         <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-ink-muted sm:flex"><span className="size-1.5 rounded-full bg-accent" /> {user ? "Private workspace" : "Demo workspace"}</span>
       </header>
       <DocumentScopeBar />
-      <div ref={scrollRef} onScroll={() => { const el = scrollRef.current; if (el) followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={() => { const el = scrollRef.current; if (el) { followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; setShowLatest(!followRef.current); } }} aria-label="Conversation messages" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[840px] flex-col gap-7 px-5 py-8 sm:px-8">
           {threadLoading && (
             <>
@@ -59,7 +60,7 @@ export function ChatPanel() {
           </AnimatePresence>
 
           {sendError && (
-            <div className="flex items-center gap-2 rounded-xl bg-highlight/10 px-3.5 py-2.5 text-sm text-highlight">
+            <div role="alert" className="flex items-center gap-2 rounded-xl bg-highlight/10 px-3.5 py-2.5 text-sm text-highlight">
               <AlertCircle size={14} className="shrink-0" />
               {sendError}
             </div>
@@ -69,7 +70,13 @@ export function ChatPanel() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[840px] px-5 pb-4 sm:px-8">
+      <div className="relative mx-auto w-full max-w-[840px] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8">
+        {showLatest && <button type="button" onClick={() => {
+          followRef.current = true;
+          setShowLatest(false);
+          bottomRef.current?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }} className="absolute -top-12 left-1/2 z-10 flex -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface-raised px-4 py-2 text-xs font-medium text-ink shadow-sm"><ArrowDown size={14}/> Latest message</button>}
+        <span className="sr-only" role="status">{sending ? "Generating answer" : lastMessage?.role === 'assistant' ? "Answer ready" : ""}</span>
         {/* Guest-only, and only once the free allowance is running low - a
             heads-up before the forced sign-in modal (see GuestLimitGate.tsx)
             rather than that modal being the person's first sign that guest
