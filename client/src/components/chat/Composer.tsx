@@ -27,7 +27,7 @@ export function Composer({ onSend, disabled }: { onSend: (text: string) => void;
   return (
     <form
       onSubmit={submit}
-      className="relative flex items-end gap-2 rounded-[22px] border border-border bg-surface p-2.5 shadow-sm transition-colors focus-within:border-accent"
+      className="relative flex items-end gap-2 rounded-[20px] border border-border bg-background p-2.5 shadow-sm transition-colors focus-within:border-accent"
       style={{ boxShadow: '0 5px 30px -15px color-mix(in srgb, var(--accent) 22%, transparent)' }}
     >
       <textarea

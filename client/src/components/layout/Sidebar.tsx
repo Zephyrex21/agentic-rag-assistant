@@ -31,8 +31,8 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
     <div className="flex h-full w-full flex-col bg-surface">
       <div className="flex items-center justify-between px-5 pt-5">
         <span className="flex items-center gap-2.5">
-          <LogoMark size={19} />
-          <span className="text-[19px] font-semibold tracking-tight leading-none text-ink">Signal</span>
+          <LogoMark size={31} />
+          <span className="text-xl font-semibold tracking-tight leading-none text-ink">Signal</span>
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -40,7 +40,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
             onClick={onGoHome}
             aria-label="Back to homepage"
             title="Back to homepage"
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-ink-muted transition-colors hover:border-accent hover:text-accent cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border text-ink-muted transition-colors hover:border-accent hover:text-accent cursor-pointer"
           >
             <Home size={13} />
           </button>
@@ -49,7 +49,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
       </div>
       <div className="mt-1 flex items-center justify-between px-5">
         <p className="text-[11px] text-ink-muted">
-          Grounded document intelligence
+          Knowledge workspace
         </p>
         <kbd className="hidden items-center gap-0.5 rounded-md border border-border bg-background px-1.5 py-1 font-mono text-[10px] text-ink-muted sm:flex">
           <span>⌘</span>K
@@ -60,7 +60,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
           AuthContext.tsx); this is purely an opt-in affordance. A logged-in
           person's email is shown so it's always clear whose documents/
           conversations are currently in view. */}
-      <div className="mx-4 mt-5 flex items-center justify-between rounded-2xl border border-border-subtle bg-background px-3 py-3">
+      <div className="mx-4 mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-background px-3 py-3">
         {user ? (
           <>
             <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink">
@@ -93,7 +93,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
               <button
                 type="button"
                 onClick={() => openAuthModal('signup')}
-                className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-accent-ink transition-opacity hover:opacity-90 cursor-pointer"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-accent-ink transition-opacity hover:opacity-90 cursor-pointer"
                 style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
               >
                 <UserPlus size={12} />

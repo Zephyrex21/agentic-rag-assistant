@@ -14,12 +14,12 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
   const reduceMotion = useReducedMotion();
   return (
     <section id="features" className="relative border-t border-border bg-background px-5 py-20 sm:px-10 sm:py-28">
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-[1320px]">
         <div className="grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
           <div>
-            <h2 className="font-serif text-4xl leading-tight tracking-tight text-ink sm:text-5xl">Answers you can trace back.</h2>
+            <h2 className="text-4xl font-semibold leading-tight tracking-[-.045em] text-ink sm:text-5xl">Answers you can trace back.</h2>
             <p className="mt-4 max-w-md text-base leading-relaxed text-ink-muted">Follow an answer directly to the passage behind it, rather than trusting a black box.</p>
-            <button type="button" onClick={onEnter} className="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90">Try the assistant <ArrowRight size={16} /></button>
+            <button type="button" onClick={onEnter} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90">Try the assistant <ArrowRight size={16} /></button>
           </div>
           <motion.div initial={reduceMotion ? false : { opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="rounded-[28px] border border-border bg-surface p-4 sm:p-7" style={{ boxShadow: 'var(--shadow-lg)' }}>
             <div className="flex items-center justify-between gap-2 border-b border-border pb-4 text-xs text-ink-muted"><span>Illustrative demo</span><span className="flex items-center gap-1"><Check size={13} /> Source linked</span></div>
@@ -32,11 +32,11 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
           </motion.div>
         </div>
         <div className="mt-24 border-t border-border pt-16">
-          <h2 className="font-serif text-3xl tracking-tight text-ink sm:text-4xl">Built for trustworthy retrieval.</h2>
+          <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Built for trustworthy retrieval.</h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">A retrieval pipeline that adapts to the question, with source evidence available for inspection.</p>
           <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, description }) => (
-              <article key={title} className="rounded-2xl border border-border bg-surface p-6 transition-colors hover:bg-surface-raised">
+              <article key={title} className="feature-tile rounded-2xl border border-border bg-surface p-6">
                 <div className="flex size-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon size={20} strokeWidth={1.8} /></div>
                 <h3 className="mt-5 text-base font-semibold text-ink">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-ink-muted">{description}</p>
