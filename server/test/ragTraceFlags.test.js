@@ -15,6 +15,7 @@ process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://dummy.supabase.c
 process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'dummy';
 
 const CHUNK = { id: 'c1', metadata: { documentId: 'doc-1', filename: 'a.pdf', chunkIndex: 0, section: null, text: 'Some passage about networks.' } };
+inject('db/documentStore.js', { list: async () => [{id:'doc-1',status:'ready'}] });
 inject('services/embeddings.js', { embedOne: async () => [0.1, 0.2], embedBatch: async () => [[0.1, 0.2]] });
 inject('services/pinecone.js', { queryVectors: async () => [{ ...CHUNK, score: 0.9 }], upsertVectors: async () => {} });
 inject('services/keywordSearch.js', { keywordSearch: async () => [] });

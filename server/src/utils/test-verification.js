@@ -20,15 +20,15 @@ const cases = [
     expectPassed: false,
     expectIssue: 'Claims a 2024 release date not found in sources.',
   },
-  { label: 'Malformed - no JSON at all (fail OPEN, not closed)', raw: 'looks fine to me', expectPassed: true, expectIssue: null },
+  { label: 'Malformed - no JSON at all (unavailable, not closed)', raw: 'looks fine to me', expectPassed: null, expectIssue: null },
   {
-    label: 'passed:false but missing issue field (fail OPEN - malformed shape)',
+    label: 'passed:false but missing issue field (unavailable - malformed shape)',
     raw: '{"passed": false}',
-    expectPassed: true,
+    expectPassed: null,
     expectIssue: null,
   },
-  { label: 'Empty/undefined input (fail OPEN)', raw: undefined, expectPassed: true, expectIssue: null },
-  { label: 'Garbage JSON (fail OPEN)', raw: '{passed: tru}', expectPassed: true, expectIssue: null },
+  { label: 'Empty/undefined input (unavailable)', raw: undefined, expectPassed: null, expectIssue: null },
+  { label: 'Garbage JSON (unavailable)', raw: '{passed: tru}', expectPassed: null, expectIssue: null },
 ];
 
 let allPassed = true;

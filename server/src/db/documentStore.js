@@ -48,11 +48,9 @@ async function create(doc) {
     // optional enhancements; uploads working at all is not something
     // either should ever be able to break for someone who hasn't run the
     // latest migration yet.
-    const missingColumn = /content_hash/i.test(error.message)
+    const missingColumn = (/content_hash/i.test(error.message) && /column|schema cache/i.test(error.message))
       ? 'content_hash'
-      : /user_id/i.test(error.message)
-        ? 'user_id'
-        : null;
+      : null;
     if (missingColumn && missingColumn in payload) {
       console.warn(
         `[documentStore] insert failed on ${missingColumn} (${error.message}) - has the relevant migration been run? Retrying without it.`

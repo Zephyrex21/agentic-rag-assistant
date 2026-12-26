@@ -22,7 +22,7 @@ function getClient() {
           'Get a free key (no credit card required) at https://console.groq.com/keys'
       );
     }
-    client = new Groq({ apiKey });
+    client = new Groq({ apiKey, timeout: 25000, maxRetries: 0 });
   }
   return client;
 }

@@ -217,7 +217,7 @@ test('POST /api/conversations/:id/messages - a revision_available event is forwa
 });
 
 test('PATCH /api/conversations/:id/messages/:messageId/revision - applies an accepted revision', async (t) => {
-  t.mock.method(conversationStore, 'getConversation', async () => ({ id: 'c1', title: 'Existing chat', messages: [] }));
+  t.mock.method(conversationStore, 'getConversation', async () => ({ id: 'c1', title: 'Existing chat', messages: [{id:'m-assistant',role:'assistant'}] }));
   t.mock.method(conversationStore, 'updateMessage', async (messageId, updates) => ({ id: messageId, conversationId: 'c1', ...updates }));
 
   const res = await request(app)
@@ -227,6 +227,7 @@ test('PATCH /api/conversations/:id/messages/:messageId/revision - applies an acc
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.content, 'Corrected answer.');
   assert.strictEqual(res.body.wasRevised, true);
+  assert.strictEqual(res.body.verified, null);
   assert.strictEqual(conversationStore.updateMessage.mock.calls.length, 1);
   assert.strictEqual(conversationStore.updateMessage.mock.calls[0].arguments[0], 'm-assistant');
 });
@@ -253,4 +254,12 @@ test('PATCH /api/conversations/:id/messages/:messageId/revision - 404s for an un
   const res = await request(app).patch('/api/conversations/c1/messages/nope/revision').send({ content: 'Corrected.' });
   assert.strictEqual(res.status, 404);
   assert.strictEqual(res.body.error.code, 'MESSAGE_NOT_FOUND');
+});
+
+test('revision cannot update a message belonging to another conversation', async (t) => {
+  t.mock.method(conversationStore, 'getConversation', async () => ({id:'c1', messages:[{id:'own',role:'assistant'}]}));
+  const update = t.mock.method(conversationStore, 'updateMessage', async () => { throw new Error('unexpected update'); });
+  const res = await request(app).patch('/api/conversations/c1/messages/foreign/revision').send({content:'x'});
+  assert.strictEqual(res.status,404);
+  assert.strictEqual(update.mock.callCount(),0);
 });

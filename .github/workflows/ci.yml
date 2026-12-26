@@ -60,6 +60,12 @@ jobs:
       - run: npm run test:embeddings
       - run: npm run test:textextraction
       - run: npm run test:ingestion
+      - run: npm run test:cancellation
+      - run: npm run test:agenticloop
+      - name: Backend route and regression tests
+        run: npm run test:routes
+        env:
+          NODE_ENV: test
 
   frontend:
     name: Frontend

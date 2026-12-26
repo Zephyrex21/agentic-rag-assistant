@@ -1,3 +1,4 @@
+const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
 const { TOOL_DEFINITIONS, listReadyDocuments } = require('./agentTools');
@@ -104,6 +105,7 @@ function parseToolArgs(argsJson) {
 }
 
 async function callPlannerTurn(messages, maxSteps) {
+  if (estimateTokens(JSON.stringify([messages, TOOL_DEFINITIONS])) > INPUT_BUDGET) throw new Error('Planner input budget exceeded');
   const client = getClient();
   const response = await withModelFallback(PLANNER_MODEL, PLANNER_MODEL_FALLBACK, (model) =>
     client.chat.completions.create({

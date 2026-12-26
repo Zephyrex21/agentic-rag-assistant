@@ -25,26 +25,6 @@ async function insertChunks(chunks) {
     }))
   );
   if (error) {
-    // user_id is the newest column (migration_007) - retry without it if
-    // that migration hasn't been run yet, same fail-open pattern used
-    // elsewhere for newly-added columns.
-    if (/user_id/i.test(error.message)) {
-      console.warn(
-        `[chunkStore] insert failed on user_id (${error.message}) - has migration_007_users_and_ownership.sql been run? Retrying without it.`
-      );
-      const retry = await supabase.from(TABLE).insert(
-        chunks.map((c) => ({
-          id: c.id,
-          document_id: c.documentId,
-          filename: c.filename,
-          chunk_index: c.chunkIndex,
-          section: c.section,
-          text: c.text,
-        }))
-      );
-      if (retry.error) throw new Error(`chunkStore.insertChunks failed: ${retry.error.message}`);
-      return;
-    }
     throw new Error(`chunkStore.insertChunks failed: ${error.message}`);
   }
 }

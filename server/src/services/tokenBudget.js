@@ -1,0 +1,49 @@
+// Conservative estimate, not a provider tokenizer. Budget input separately
+// from completion tokens and retain the highest-ranked evidence first.
+const { parseIntEnv } = require('../utils/envConfig');
+const INPUT_BUDGET = parseIntEnv('LLM_INPUT_TOKEN_BUDGET', 4800, { min: 1800, max: 100000 });
+const OUTPUT_BUDGET = parseIntEnv('LLM_OUTPUT_TOKEN_BUDGET', 1200, { min: 256, max: 4000 });
+function estimateTokens(text) {
+  return Math.ceil(Buffer.byteLength(String(text ?? ''), 'utf8') / 3);
+}
+function trimHistory(history = [], budget = 650) {
+  const kept = [];
+  let remaining = budget;
+  for (const entry of [...history].reverse()) {
+    if (remaining <= 16) break;
+    const content = String(entry.content ?? '');
+    const chars = Array.from(content);
+    while (chars.length && estimateTokens(chars.join('')) + 8 > remaining) {
+      chars.splice(0, Math.max(1, Math.ceil(chars.length / 4)));
+    }
+    if (!chars.length) break;
+    const trimmed = chars.join('');
+    kept.unshift({ ...entry, content: trimmed });
+    remaining -= estimateTokens(trimmed) + 8;
+  }
+  return kept;
+}
+function fitEvidence({ chunks, history = [], build, budget = INPUT_BUDGET }) {
+  let selectedHistory = trimHistory(history);
+  if (estimateTokens(build([], selectedHistory)) > budget) selectedHistory = [];
+  if (estimateTokens(build([], selectedHistory)) > budget) {
+    throw new Error('Question or revision is too long for the configured input budget.');
+  }
+  const selected = [];
+  for (const chunk of chunks) {
+    if (estimateTokens(build([...selected, chunk], selectedHistory)) <= budget) selected.push(chunk);
+  }
+  if (chunks.length && !selected.length) {
+    // Preserve real source numbering and text (never advertise evidence that
+    // was not actually sent). A shortened first excerpt is better than none.
+    const first = chunks[0];
+    let chars = Array.from(first.text);
+    while (chars.length && estimateTokens(build([{ ...first, text: chars.join('') }], selectedHistory)) > budget) {
+      chars = chars.slice(0, Math.floor(chars.length * 0.8));
+    }
+    if (chars.length) selected.push({ ...first, text: chars.join('') });
+    else throw new Error('No retrieved evidence fits the configured input budget.');
+  }
+  return { chunks: selected, history: selectedHistory };
+}
+module.exports = { estimateTokens, trimHistory, fitEvidence, INPUT_BUDGET, OUTPUT_BUDGET };

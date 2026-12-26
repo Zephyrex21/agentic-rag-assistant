@@ -15,18 +15,6 @@ async function create(name, options = {}) {
   if ('userId' in options) payload.user_id = options.userId;
   const { data, error } = await supabase.from(TABLE).insert(payload).select().single();
   if (error) {
-    // user_id is the newest column (migration_007) - retry without it if
-    // that migration hasn't been run yet, same fail-open pattern used
-    // elsewhere for newly-added columns.
-    if (/user_id/i.test(error.message) && 'user_id' in payload) {
-      console.warn(
-        `[folderStore] insert failed on user_id (${error.message}) - has migration_007_users_and_ownership.sql been run? Retrying without it.`
-      );
-      const { user_id, ...withoutUserId } = payload;
-      const retry = await supabase.from(TABLE).insert(withoutUserId).select().single();
-      if (retry.error) throw new Error(`folderStore.create failed: ${retry.error.message}`);
-      return fromDb(retry.data);
-    }
     throw new Error(`folderStore.create failed: ${error.message}`);
   }
   return fromDb(data);

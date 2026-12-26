@@ -1,3 +1,6 @@
+const { restrictGuestScope, guestDemoIds } = require('./guestScope');
+const documentStore = require('../db/documentStore');
+const { trimHistory } = require('./tokenBudget');
 const { embedOne } = require('./embeddings');
 const { queryVectors } = require('./pinecone');
 const { keywordSearch } = require('./keywordSearch');
@@ -7,7 +10,7 @@ const { expandQuery } = require('./queryExpansion');
 const { dedupeChunks } = require('./dedup');
 const { rerank } = require('./reranker');
 const { verifyAnswer } = require('./selfVerification');
-const { generateAnswerStream, generateAnswer } = require('./llm');
+const { generateAnswerStream, generateAnswer, fitAnswerContext } = require('./llm');
 const { buildTrace, buildAgenticTrace } = require('./traceBuilder');
 const answerCache = require('./answerCache');
 const { parseIntEnv, parseFloatEnv } = require('../utils/envConfig');
@@ -254,6 +257,9 @@ async function searchOneQuery(queryText, filter, documentIds, userId) {
  *   to scope to.
  */
 async function gatherCandidates(queries, documentIds, userId) {
+  const demo = !userId && guestDemoIds();
+  documentIds = restrictGuestScope(documentIds, userId);
+  if (demo && !documentIds.length) return {listsUsed:[],lookup:new Map(),vectorHits:0,keywordHits:0};
   const filter = {
     // Pinecone has no clean way to filter on "this field is missing," so
     // ingestion always sets a concrete userId value (a real id, or the
@@ -264,20 +270,21 @@ async function gatherCandidates(queries, documentIds, userId) {
 
   const perQueryResults = await Promise.all(queries.map((q) => searchOneQuery(q, filter, documentIds, userId)));
 
+  const ready = new Set((await documentStore.list({userId:userId ?? null})).filter(d=>d.status==='ready').map(d=>d.id));
   const lookup = new Map();
   const listsUsed = [];
   let vectorHits = 0;
   let keywordHits = 0;
   for (const { lists, entries, vectorHitCount, keywordHitCount } of perQueryResults) {
     for (const [id, value] of entries) {
-      if (!lookup.has(id)) lookup.set(id, value);
+      if (ready.has(value.documentId) && (!demo || demo.has(value.documentId)) && !lookup.has(id)) lookup.set(id, value);
     }
     listsUsed.push(...lists);
     vectorHits += vectorHitCount;
     keywordHits += keywordHitCount;
   }
 
-  return { listsUsed, lookup, vectorHits, keywordHits };
+  return { listsUsed: listsUsed.map(list=>list.filter(entry=>lookup.has(entry.id))), lookup, vectorHits, keywordHits };
 }
 
 /** Lightweight chunk reference for the trace - never the full text, just enough to identify it in the Inspector UI. */
@@ -598,6 +605,7 @@ async function runBackgroundVerification({
   streamStart,
   isCancelled = () => false,
   userId = null,
+  corpusSignature = null,
   // Injectable seams purely for offline testing (see test-cancellation.js) -
   // every real caller relies on the defaults (the actual verifyAnswer/
   // generateAnswer), so this is invisible to production behavior.
@@ -618,6 +626,7 @@ async function runBackgroundVerification({
   traceRaw.verificationMs = Date.now() - t;
   traceRaw.verificationIssue = check.issue;
 
+  if (check.passed === null) return null; // verification unavailable, not verified
   if (check.passed) {
     traceRaw.verificationPassed = true;
     traceRaw.wasRevised = false;
@@ -632,9 +641,9 @@ async function runBackgroundVerification({
     // ever offered as a dismissible suggestion, never reaches the cache -
     // better to answer a future near-duplicate question fresh than to
     // confidently hand it something already flagged as unsupported once.
-    if (ENABLE_ANSWER_CACHE) {
+    if (ENABLE_ANSWER_CACHE && corpusSignature) {
       answerCache
-        .write({ question, answer: fullAnswer, sources: finalSources, userId, documentIds })
+        .write({ question, answer: fullAnswer, sources: finalSources, userId, documentIds, corpusSignature })
         .catch((err) => console.warn(`[rag] answer cache write failed: ${err.message}`));
     }
     return { type: 'verified', verified: true, trace };
@@ -692,7 +701,9 @@ async function runBackgroundVerification({
 
   const revision = { previousAnswer: fullAnswer, issues: check.issue };
   t = Date.now();
-  const revisedAnswer = await generateAnswerFn(question, revisedChunks, history, revision);
+  const fittedRevision = fitAnswerContext(question, revisedChunks, history, revision);
+  revisedChunks = fittedRevision.chunks;
+  const revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision);
   traceRaw.revisionGenerationMs = Date.now() - t;
 
   const revisedCitedNumbers = extractCitedSourceNumbers(revisedAnswer);
@@ -729,11 +740,15 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // directly) get identical behavior to before this existed. See
   // query.js/conversations.js for where the real one (backed by the
   // response's 'close' event) gets passed in.
-  const { documentIds, history = [], isCancelled = () => false, userId = null } = options;
+  const { documentIds, history: rawHistory = [], isCancelled = () => false, userId = null } = options;
+  const history = trimHistory(rawHistory);
+  // Follow-ups depend on prior turns, so a standalone semantic hit is unsafe.
+  const cacheEligible = ENABLE_ANSWER_CACHE && rawHistory.length === 0 && (userId || !guestDemoIds());
+  const corpusSignature = cacheEligible ? await answerCache.getCorpusSignature({ userId, documentIds }).catch(() => null) : null;
 
-  if (ENABLE_ANSWER_CACHE) {
+  if (cacheEligible && corpusSignature) {
     const cacheCheckStart = Date.now();
-    const cacheHit = await answerCache.lookup({ question, userId, documentIds });
+    const cacheHit = await answerCache.lookup({ question, userId, documentIds, corpusSignature });
     if (cacheHit) {
       yield { type: 'sources', sources: cacheHit.sources };
       yield { type: 'chunk', text: cacheHit.answer };
@@ -796,13 +811,14 @@ async function* retrieveAndAnswerStream(question, options = {}) {
     return;
   }
 
-  const preliminarySources = buildSources(chunks, listsUsed, new Set());
+  const fitted = fitAnswerContext(question, chunks, history);
+  const workingChunks = fitted.chunks;
+  const preliminarySources = buildSources(workingChunks, listsUsed, new Set());
   yield { type: 'sources', sources: preliminarySources };
 
-  const workingChunks = chunks;
   let fullAnswer = '';
   let t = Date.now();
-  for await (const textChunk of generateAnswerStream(question, workingChunks, history)) {
+  for await (const textChunk of generateAnswerStream(question, workingChunks, fitted.history)) {
     fullAnswer += textChunk;
     yield { type: 'chunk', text: textChunk };
   }
@@ -825,23 +841,12 @@ async function* retrieveAndAnswerStream(question, options = {}) {
     type: 'done',
     answer: fullAnswer,
     sources: finalSources,
-    verified: ENABLE_SELF_VERIFICATION ? null : true,
+    verified: null,
     wasRevised: false,
     trace: doneTrace,
   };
 
-  if (!ENABLE_SELF_VERIFICATION) {
-    // Nothing left to check before this answer is "final" - safe to cache
-    // now. See the other write() call site (inside runBackgroundVerification)
-    // for the case where verification IS enabled, which caches only after
-    // an explicit pass instead of here.
-    if (ENABLE_ANSWER_CACHE) {
-      answerCache
-        .write({ question, answer: fullAnswer, sources: finalSources, userId, documentIds })
-        .catch((err) => console.warn(`[rag] answer cache write failed: ${err.message}`));
-    }
-    return;
-  }
+  if (!ENABLE_SELF_VERIFICATION) return;
 
   // If the client is already gone by the time we'd start this, don't
   // bother - nobody's listening for the 'verified'/'revision_available'
@@ -862,7 +867,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // below should ever be interpreted as replacing what was already shown;
   // see the type-by-type contract in this function's doc comment above.
   const backgroundResult = await Promise.race([
-    runBackgroundVerification({ question, fullAnswer, finalSources, workingChunks, listsUsed, traceRaw, documentIds, history, streamStart, isCancelled, userId }),
+    runBackgroundVerification({ question, fullAnswer, finalSources, workingChunks, listsUsed, traceRaw, documentIds, history, streamStart, isCancelled, userId, corpusSignature }),
     new Promise((resolve) => {
       setTimeout(() => resolve(null), BACKGROUND_VERIFICATION_TIMEOUT_MS);
     }),

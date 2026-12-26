@@ -1,3 +1,4 @@
+const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback, parseGroqError } = require('./modelFallback');
 
@@ -60,16 +61,16 @@ JSON:`;
 function parseVerifyResponse(raw) {
   const jsonMatch = (raw || '').match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
-    return { passed: true, issue: null };
+    return { passed: null, issue: null };
   }
   try {
     const parsed = JSON.parse(jsonMatch[0]);
     if (parsed.passed === false && typeof parsed.issue === 'string' && parsed.issue.trim()) {
       return { passed: false, issue: parsed.issue.trim() };
     }
-    return { passed: true, issue: null };
+    return { passed: parsed.passed === true ? true : null, issue: null };
   } catch {
-    return { passed: true, issue: null };
+    return { passed: null, issue: null };
   }
 }
 
@@ -97,11 +98,13 @@ async function verifyAnswer(question, answer, sources, options = {}) {
   }
 
   try {
+    const prompt = buildVerifyPrompt(question, answer, sources, options);
+    if (estimateTokens(prompt) > INPUT_BUDGET) return { passed: null, issue: null };
     const client = getClient();
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: buildVerifyPrompt(question, answer, sources, options) }],
+        messages: [{ role: 'user', content: prompt }],
         temperature: 0,
         max_completion_tokens: 200,
       })
@@ -109,8 +112,8 @@ async function verifyAnswer(question, answer, sources, options = {}) {
     return parseVerifyResponse(response.choices?.[0]?.message?.content);
   } catch (err) {
     const { message } = parseGroqError(err);
-    console.warn('[selfVerification] verification call failed, treating as passed:', message);
-    return { passed: true, issue: null };
+    console.warn('[selfVerification] verification unavailable:', message);
+    return { passed: null, issue: null };
   }
 }
 

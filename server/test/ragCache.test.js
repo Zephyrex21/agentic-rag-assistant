@@ -16,6 +16,7 @@ async function collect(generator) {
 }
 
 test('retrieveAndAnswerStream - a cache hit short-circuits: yields sources/chunk/done and touches nothing else in the pipeline', async (t) => {
+  t.mock.method(answerCache, 'getCorpusSignature', async () => 'v2:mock');
   t.mock.method(answerCache, 'lookup', async ({ question, userId, documentIds }) => {
     assert.strictEqual(question, 'What is this about?');
     assert.strictEqual(userId, 'user-1');
@@ -56,6 +57,7 @@ test('retrieveAndAnswerStream - a cache hit short-circuits: yields sources/chunk
 
 test('retrieveAndAnswerStream - a cache miss falls through to the real pipeline (proven by reaching past the cache gate)', async (t) => {
   let lookupCalledWith = null;
+  t.mock.method(answerCache, 'getCorpusSignature', async () => 'v2:mock');
   t.mock.method(answerCache, 'lookup', async (args) => {
     lookupCalledWith = args;
     return null; // miss

@@ -1,3 +1,4 @@
+const { guestDemoIds } = require('./guestScope');
 const documentStore = require('../db/documentStore');
 
 // OpenAI/Groq-compatible function-calling schemas. Deliberately small - two
@@ -53,7 +54,8 @@ const TOOL_DEFINITIONS = [
  */
 async function listReadyDocuments(documentIds, userId = null) {
   const all = await documentStore.list({ userId });
-  const scoped = filterToScope(all, documentIds);
+  const demo = !userId && guestDemoIds();
+  const scoped = filterToScope(all, documentIds).filter(d => !demo || demo.has(d.id));
   return scoped.filter((d) => d.status === 'ready').map((d) => d.filename);
 }
 

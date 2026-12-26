@@ -1,3 +1,4 @@
+const { createHash } = require('crypto');
 const express = require('express');
 
 const conversationStore = require('../db/conversationStore');
@@ -27,11 +28,25 @@ function writeSseEvent(res, event, data) {
 function ownerId(req) {
   return req.user?.id ?? null;
 }
+function ownership(req) {
+  const options = { userId: ownerId(req) };
+  if (!req.user && process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true') {
+    options.guestKey = createHash('sha256').update(req.guestId).digest('hex');
+  }
+  return options;
+}
+router.use((req, res, next) => {
+  if (!req.user && process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true' &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.guestId || '')) {
+    return errorResponse(res, 400, 'GUEST_SESSION_REQUIRED', 'A secure guest session or sign-in is required.');
+  }
+  next();
+});
 
 // POST /api/conversations - start a new conversation thread
 router.post('/', async (req, res) => {
   try {
-    const conversation = await conversationStore.createConversation('New conversation', { userId: ownerId(req) });
+    const conversation = await conversationStore.createConversation('New conversation', ownership(req));
     res.status(201).json({ conversationId: conversation.id, title: conversation.title });
   } catch (err) {
     console.error('[conversations] create failed:', err.message);
@@ -45,7 +60,7 @@ router.post('/', async (req, res) => {
 // Always scoped to the requester's own account (or the shared guest pool).
 router.get('/', async (req, res) => {
   try {
-    const options = { userId: ownerId(req) };
+    const options = ownership(req);
     let limit;
     if (req.query.limit !== undefined) {
       limit = parseInt(req.query.limit, 10);
@@ -74,7 +89,7 @@ router.get('/', async (req, res) => {
 // GET /api/conversations/:id - full thread with all messages
 router.get('/:id', async (req, res) => {
   try {
-    const conversation = await conversationStore.getConversation(req.params.id, { userId: ownerId(req) });
+    const conversation = await conversationStore.getConversation(req.params.id, ownership(req));
     if (!conversation) return errorResponse(res, 404, 'CONVERSATION_NOT_FOUND', 'No conversation with that ID.');
     res.json(conversation);
   } catch (err) {
@@ -102,7 +117,7 @@ router.post('/:id/messages', enforceGuestQueryLimit, async (req, res) => {
     // Scoped by owner - a conversation belonging to someone else (or the
     // guest pool, if this request is logged in) resolves as not-found
     // rather than letting a guessed/leaked ID be posted into.
-    conversation = await conversationStore.getConversation(conversationId, { userId });
+    conversation = await conversationStore.getConversation(conversationId, ownership(req));
   } catch (err) {
     console.error('[conversations] lookup failed:', err.message);
     return errorResponse(res, ...routeError(err, 'MESSAGE_FAILED', "Couldn't send that message. Please try again."));
@@ -236,13 +251,16 @@ router.patch('/:id/messages/:messageId/revision', async (req, res) => {
   }
 
   try {
-    const conversation = await conversationStore.getConversation(req.params.id, { userId: ownerId(req) });
+    const conversation = await conversationStore.getConversation(req.params.id, ownership(req));
     if (!conversation) return errorResponse(res, 404, 'CONVERSATION_NOT_FOUND', 'No conversation with that ID.');
 
+    if (!conversation.messages.some(m => m.id === req.params.messageId && m.role === 'assistant')) {
+      return errorResponse(res, 404, 'MESSAGE_NOT_FOUND', 'No assistant message with that ID in this conversation.');
+    }
     const updated = await conversationStore.updateMessage(req.params.messageId, {
       content,
       sources: Array.isArray(sources) ? sources : [],
-      verified: verified ?? true,
+      verified: null, // Client-supplied revision text has not been independently verified.
       wasRevised: true,
     });
     if (!updated) return errorResponse(res, 404, 'MESSAGE_NOT_FOUND', 'No message with that ID.');
@@ -257,7 +275,7 @@ router.patch('/:id/messages/:messageId/revision', async (req, res) => {
 // DELETE /api/conversations/:id
 router.delete('/:id', async (req, res) => {
   try {
-    const conversation = await conversationStore.getConversation(req.params.id, { userId: ownerId(req) });
+    const conversation = await conversationStore.getConversation(req.params.id, ownership(req));
     if (!conversation) return errorResponse(res, 404, 'CONVERSATION_NOT_FOUND', 'No conversation with that ID.');
     await conversationStore.deleteConversation(req.params.id);
     res.json({ success: true });

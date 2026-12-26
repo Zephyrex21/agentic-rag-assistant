@@ -1,3 +1,4 @@
+const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
 
@@ -87,6 +88,8 @@ async function rerank(question, candidates, topK = 5) {
   if (candidates.length === 0) return [];
 
   try {
+    while (candidates.length > 1 && estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) candidates = candidates.slice(0,-1);
+    if (estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) return candidates.slice(0,topK);
     const client = getClient();
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({

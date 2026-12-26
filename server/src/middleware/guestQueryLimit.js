@@ -76,7 +76,7 @@ function attachGuestId(req, res, next) {
 function enforceGuestQueryLimit(req, res, next) {
   if (req.user) return next(); // signed-in users are never limited
 
-  const guestId = req.guestId;
+  const guestId = req.guestId || (process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true' ? `ip:${req.ip}` : null);
   // No id at all means the caller isn't this project's own frontend (which
   // always sends one - see attachGuestId above) - nothing to track a count
   // against, so nothing to enforce. This only affects direct API callers

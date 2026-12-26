@@ -1,3 +1,5 @@
+const { createHash } = require('crypto');
+const documentStore = require('../db/documentStore');
 const embeddings = require('./embeddings');
 const pinecone = require('./pinecone');
 const answerCacheStore = require('../db/answerCacheStore');
@@ -31,6 +33,16 @@ function buildOwnerKey(userId) {
 function buildDocSignature(documentIds) {
   if (!Array.isArray(documentIds) || documentIds.length === 0) return 'ALL';
   return [...documentIds].sort().join(',');
+}
+
+// The ready corpus is part of the cache key. Old entries automatically
+// become unreachable after ingestion, deletion or replacement, without a migration.
+async function getCorpusSignature({userId, documentIds}) {
+  const docs = await documentStore.list({userId: userId ?? null});
+  const scope = Array.isArray(documentIds) && documentIds.length ? new Set(documentIds) : null;
+  const versions = docs.filter(d => d.status === 'ready' && (!scope || scope.has(d.id)))
+    .map(d => [d.id, d.contentHash, d.processedAt, d.chunkCount]).sort((a,b) => a[0].localeCompare(b[0]));
+  return 'v2:' + createHash('sha256').update(JSON.stringify([buildDocSignature(documentIds), versions])).digest('hex');
 }
 
 // Numbers, and short alphanumeric/mixed-case tokens that look like an
@@ -83,10 +95,10 @@ function tokensMatch(questionA, questionB) {
  * retrieval, reranking, generation, AND verification: several Groq calls,
  * against the exact rate limit this feature exists to relieve pressure on.
  */
-async function lookup({ question, userId, documentIds }) {
+async function lookup({ question, userId, documentIds, corpusSignature }) {
   try {
     const ownerKey = buildOwnerKey(userId);
-    const docSignature = buildDocSignature(documentIds);
+    const docSignature = corpusSignature || await getCorpusSignature({userId, documentIds});
 
     const vector = await embeddings.embedOne(question, 'RETRIEVAL_QUERY');
     const matches = await pinecone.queryVectors(
@@ -108,7 +120,8 @@ async function lookup({ question, userId, documentIds }) {
     // removal only cleans up cache rows scoped to it, not yet its
     // Pinecone siblings in every code path) - a dangling vector with no
     // matching row is treated as a miss, not an error.
-    if (!cached) return null;
+    if (!cached || cached.ownerKey !== ownerKey || cached.docSignature !== docSignature) return null;
+    if (docSignature !== await getCorpusSignature({userId, documentIds})) return null;
     if (!Array.isArray(cached.sources) || cached.sources.length === 0) return null;
     if (!tokensMatch(question, cached.question)) return null;
 
@@ -137,7 +150,7 @@ async function lookup({ question, userId, documentIds }) {
  * site (see rag.js) - never something worth delaying a response the
  * person is already reading over.
  */
-async function write({ question, answer, sources, userId, documentIds }) {
+async function write({ question, answer, sources, userId, documentIds, corpusSignature }) {
   // An answer with no sources was never grounded in the documents (small
   // talk, or a search that was skipped/found nothing) - caching it would
   // replay that non-answer for every future near-duplicate question, long
@@ -145,8 +158,9 @@ async function write({ question, answer, sources, userId, documentIds }) {
   if (!Array.isArray(sources) || sources.length === 0) return;
   try {
     const ownerKey = buildOwnerKey(userId);
-    const docSignature = buildDocSignature(documentIds);
+    const docSignature = corpusSignature || await getCorpusSignature({userId, documentIds});
 
+    if (docSignature !== await getCorpusSignature({userId, documentIds})) return;
     const id = await answerCacheStore.insert({ ownerKey, docSignature, question, answer, sources });
     const vector = await embeddings.embedOne(question, 'RETRIEVAL_QUERY');
     await pinecone.upsertVectors([{ id, values: vector, metadata: { ownerKey, docSignature } }], NAMESPACE);
@@ -155,4 +169,4 @@ async function write({ question, answer, sources, userId, documentIds }) {
   }
 }
 
-module.exports = { lookup, write, buildOwnerKey, buildDocSignature, extractDistinguishingTokens, tokensMatch, SIMILARITY_THRESHOLD };
+module.exports = { lookup, write, getCorpusSignature, buildOwnerKey, buildDocSignature, extractDistinguishingTokens, tokensMatch, SIMILARITY_THRESHOLD };

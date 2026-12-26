@@ -1,3 +1,4 @@
+const { guestDemoIds } = require('../services/guestScope');
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -13,13 +14,19 @@ const { routeError } = require('../utils/userFacingError');
 const ingestionWorker = require('../workers/ingestionWorker');
 
 const router = express.Router();
+router.use((req, res, next) => {
+  if (process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true' && !req.user && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+    return res.status(403).json({error:{code:'SIGN_IN_REQUIRED',message:'Sign in to upload, organize or delete documents. Guest demo documents are read-only.'}});
+  }
+  next();
+});
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
   filename: (req, file, cb) => {
-    const safeName = `${Date.now()}_${file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const safeName = `${randomUUID()}_${file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     cb(null, safeName);
   },
 });
@@ -134,6 +141,7 @@ router.post('/upload', (req, res) => {
 
       res.status(202).json({ documentId, filename: doc.filename, status: doc.status });
     } catch (dbErr) {
+      fs.unlink(req.file.path, () => {});
       console.error('[documents] upload failed:', dbErr.message);
       errorResponse(res, ...routeError(dbErr, 'UPLOAD_FAILED', "Couldn't upload that file. Please try again."));
     }
@@ -143,6 +151,8 @@ router.post('/upload', (req, res) => {
 // GET /api/documents/:id/status
 router.get('/:id/status', async (req, res) => {
   try {
+    const demo = !req.user && guestDemoIds();
+    if (demo && !demo.has(req.params.id)) return errorResponse(res,404,'DOCUMENT_NOT_FOUND','No document with that ID.');
     const doc = await documentStore.get(req.params.id, { userId: ownerId(req) });
     if (!doc) return errorResponse(res, 404, 'DOCUMENT_NOT_FOUND', 'No document with that ID.');
     res.json({
@@ -187,7 +197,8 @@ router.get('/', async (req, res) => {
       options.offset = offset;
     }
 
-    const documents = await documentStore.list(options);
+    const demo = !req.user && guestDemoIds();
+    const documents = (await documentStore.list(options)).filter(d=>!demo || demo.has(d.id));
     res.json({
       documents: documents.map((d) => ({
         id: d.id,

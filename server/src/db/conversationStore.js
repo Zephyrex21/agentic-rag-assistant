@@ -37,20 +37,9 @@ async function createConversation(title = 'New conversation', options = {}) {
   const supabase = getSupabase();
   const payload = { title };
   if ('userId' in options) payload.user_id = options.userId;
+  if (options.guestKey) payload.guest_key = options.guestKey;
   const { data, error } = await supabase.from(CONVERSATIONS).insert(payload).select().single();
   if (error) {
-    // user_id is the newest column (migration_007) - retry without it if
-    // that migration hasn't been run yet, same fail-open pattern
-    // documentStore.create uses for content_hash/user_id.
-    if (/user_id/i.test(error.message) && 'user_id' in payload) {
-      console.warn(
-        `[conversationStore] insert failed on user_id (${error.message}) - has migration_007_users_and_ownership.sql been run? Retrying without it.`
-      );
-      const { user_id, ...withoutUserId } = payload;
-      const retry = await supabase.from(CONVERSATIONS).insert(withoutUserId).select().single();
-      if (retry.error) throw new Error(`conversationStore.createConversation failed: ${retry.error.message}`);
-      return conversationFromDb(retry.data);
-    }
     throw new Error(`conversationStore.createConversation failed: ${error.message}`);
   }
   return conversationFromDb(data);
@@ -68,6 +57,7 @@ async function listConversations(options = {}) {
   if ('userId' in options) {
     query = options.userId === null ? query.is('user_id', null) : query.eq('user_id', options.userId);
   }
+  if (options.guestKey) query = query.eq('guest_key', options.guestKey);
   if (typeof options.limit === 'number') {
     const offset = typeof options.offset === 'number' ? options.offset : 0;
     query = query.range(offset, offset + options.limit - 1);
@@ -135,6 +125,7 @@ async function getConversation(conversationId, options = {}) {
   if ('userId' in options) {
     query = options.userId === null ? query.is('user_id', null) : query.eq('user_id', options.userId);
   }
+  if (options.guestKey) query = query.eq('guest_key', options.guestKey);
   const { data: convo, error: convoErr } = await query.maybeSingle();
   if (convoErr) throw new Error(`conversationStore.getConversation failed: ${convoErr.message}`);
   if (!convo) return null;

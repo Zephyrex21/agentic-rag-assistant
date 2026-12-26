@@ -7,9 +7,11 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
 const embeddings = require('../src/services/embeddings');
 const pinecone = require('../src/services/pinecone');
 const answerCacheStore = require('../src/db/answerCacheStore');
+const documentStore = require('../src/db/documentStore');
 const answerCache = require('../src/services/answerCache');
 
 function mockEmbedOne(t, vector = [0.1, 0.2, 0.3]) {
+  t.mock.method(documentStore, 'list', async () => [{id:'doc-a',status:'ready',contentHash:'a'}, {id:'doc-b',status:'ready',contentHash:'b'}]);
   return t.mock.method(embeddings, 'embedOne', async () => vector);
 }
 
@@ -75,8 +77,9 @@ test('lookup - a confident match returns the cached answer and scopes the Pineco
     capturedNamespace = namespace;
     return [{ id: 'cache-1', score: 0.97 }];
   });
+  const signature = await answerCache.getCorpusSignature({userId:'user-1',documentIds:['doc-a']});
   t.mock.method(answerCacheStore, 'findById', async (id) => ({
-    id,
+    id, ownerKey:'user-1', docSignature:signature,
     question: 'What is this document about?',
     answer: 'It is about fuzzy logic tuning.',
     sources: [{ number: 1, documentName: 'paper.pdf' }],
@@ -90,7 +93,7 @@ test('lookup - a confident match returns the cached answer and scopes the Pineco
   assert.strictEqual(result.answer, 'It is about fuzzy logic tuning.');
   assert.strictEqual(result.similarity, 0.97);
   assert.strictEqual(result.hitCount, 3); // cached.hitCount (2) + 1 for this hit
-  assert.deepStrictEqual(capturedFilter, { ownerKey: { $eq: 'user-1' }, docSignature: { $eq: 'doc-a' } });
+  assert.deepStrictEqual(capturedFilter, { ownerKey: { $eq: 'user-1' }, docSignature: { $eq: signature } });
   assert.strictEqual(capturedNamespace, 'answer-cache');
 });
 
@@ -157,13 +160,14 @@ test('write - inserts the Postgres row first, then upserts a Pinecone vector usi
     documentIds: ['doc-a', 'doc-b'],
   });
 
+  const signature = await answerCache.getCorpusSignature({userId:'user-1',documentIds:['doc-a','doc-b']});
   assert.strictEqual(insertedArgs.ownerKey, 'user-1');
-  assert.strictEqual(insertedArgs.docSignature, 'doc-a,doc-b');
+  assert.strictEqual(insertedArgs.docSignature, signature);
   assert.strictEqual(insertedArgs.question, 'What is this about?');
   assert.strictEqual(upsertedNamespace, 'answer-cache');
   assert.strictEqual(upsertedVectors[0].id, 'new-cache-id');
   assert.deepStrictEqual(upsertedVectors[0].values, [0.4, 0.5, 0.6]);
-  assert.deepStrictEqual(upsertedVectors[0].metadata, { ownerKey: 'user-1', docSignature: 'doc-a,doc-b' });
+  assert.deepStrictEqual(upsertedVectors[0].metadata, { ownerKey: 'user-1', docSignature: signature });
 });
 
 test('write - never throws even if a dependency does (caching is best-effort, never the reason a response fails)', async (t) => {
@@ -211,4 +215,15 @@ test('lookup - ignores an already-saved zero-source row, so previously poisoned 
   const result = await answerCache.lookup({ question: 'tell me about this document', userId: null, documentIds: ['doc-a'] });
   assert.strictEqual(result, null, 'must be a miss so the real pipeline runs');
   assert.strictEqual(hitMock.mock.callCount(), 0, 'a skipped row must not be counted as a hit');
+});
+
+test('ready corpus fingerprint changes on deletion or replacement', async t => {
+  let docs = [{id:'doc-a',status:'ready',contentHash:'old'}];
+  t.mock.method(documentStore,'list',async () => docs);
+  const first = await answerCache.getCorpusSignature({userId:'u'});
+  docs = [{id:'doc-a',status:'ready',contentHash:'new'}];
+  const replaced = await answerCache.getCorpusSignature({userId:'u'});
+  docs = [];
+  assert.notStrictEqual(first,replaced);
+  assert.notStrictEqual(replaced,await answerCache.getCorpusSignature({userId:'u'}));
 });

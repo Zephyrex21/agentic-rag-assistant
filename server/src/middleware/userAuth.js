@@ -37,6 +37,7 @@ async function attachUser(req, res, next) {
   const token = headerToken || req.cookies?.[COOKIE_NAME];
   const userId = verifyToken(token);
   if (!userId) {
+    if (token && req.method !== 'GET' && !req.path.startsWith('/auth/')) return res.status(401).json({error:{code:'SESSION_EXPIRED',message:'Please sign in again.'}});
     req.user = null;
     return next();
   }
@@ -47,8 +48,8 @@ async function attachUser(req, res, next) {
     // A DB hiccup here should degrade to "treat as guest," not break every
     // single request on the site - same fail-soft principle as everywhere
     // else auth-adjacent in this codebase.
-    console.warn(`[userAuth] could not resolve session user (${err.message}) - treating request as guest.`);
-    req.user = null;
+    console.warn('[userAuth] could not resolve session user');
+    return res.status(503).json({error:{code:'AUTH_UNAVAILABLE',message:'Session verification is temporarily unavailable. Please retry.'}});
   }
   next();
 }

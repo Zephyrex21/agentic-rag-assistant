@@ -25,6 +25,12 @@ const OpenAI = require('openai');
 
 let client = null;
 let attempted = false;
+let unavailableUntil = 0;
+function markProviderFailure(err) {
+  if ([401,403,404].includes(err?.status)) unavailableUntil = Date.now() + 5*60*1000;
+  else if (err?.status === 429) unavailableUntil = Date.now() + 30000;
+}
+function isAvailable() { return Date.now() >= unavailableUntil; }
 
 function getClient() {
   if (!process.env.MISTRAL_API_KEY) return null;
@@ -33,9 +39,11 @@ function getClient() {
     client = new OpenAI({
       apiKey: process.env.MISTRAL_API_KEY,
       baseURL: 'https://api.mistral.ai/v1',
+      timeout: 25000,
+      maxRetries: 0,
     });
   }
   return client;
 }
 
-module.exports = { getClient };
+module.exports = { getClient, markProviderFailure, isAvailable };

@@ -3,6 +3,12 @@ const folderStore = require('../db/folderStore');
 const { routeError } = require('../utils/userFacingError');
 
 const router = express.Router();
+router.use((req, res, next) => {
+  if (process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true' && !req.user && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+    return res.status(403).json({error:{code:'SIGN_IN_REQUIRED',message:'Sign in to upload, organize or delete documents. Guest demo documents are read-only.'}});
+  }
+  next();
+});
 
 function errorResponse(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
@@ -16,7 +22,7 @@ function ownerId(req) {
 // GET /api/folders
 router.get('/', async (req, res) => {
   try {
-    const folders = await folderStore.list({ userId: ownerId(req) });
+    const folders = !req.user && process.env.ENABLE_PRIVATE_GUEST_SESSIONS === 'true' ? [] : await folderStore.list({ userId: ownerId(req) });
     res.json({ folders });
   } catch (err) {
     console.error('[folders] list failed:', err.message);

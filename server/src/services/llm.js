@@ -1,5 +1,6 @@
+const { fitEvidence, OUTPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
-const { getClient: getMistralClient } = require('./mistralClient');
+const { getClient: getMistralClient, markProviderFailure, isAvailable } = require('./mistralClient');
 const { withModelFallback, withProviderFallback, parseGroqError } = require('./modelFallback');
 const usageTracker = require('./usageTracker');
 
@@ -145,7 +146,7 @@ async function generateAnswer(question, chunks, history = [], revision = null) {
         model,
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.2, // low temperature - we want grounded, consistent answers, not creative ones
-        max_completion_tokens: 1600,
+        max_completion_tokens: OUTPUT_BUDGET,
       })
     );
     const text = response.choices?.[0]?.message?.content;
@@ -153,14 +154,14 @@ async function generateAnswer(question, chunks, history = [], revision = null) {
     return text.trim();
   };
 
-  const mistral = getMistralClient();
+  const mistral = isAvailable() ? getMistralClient() : null;
   const callMistral = mistral
     ? async () => {
         const response = await mistral.chat.completions.create({
           model: MISTRAL_FALLBACK_MODEL,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2,
-          max_tokens: 1600,
+          max_tokens: OUTPUT_BUDGET,
         });
         const text = response.choices?.[0]?.message?.content;
         if (!text) throw new Error('Mistral returned an empty response.');
@@ -168,7 +169,9 @@ async function generateAnswer(question, chunks, history = [], revision = null) {
       }
     : null;
 
-  return withProviderFallback(callGroq, callMistral, 'Mistral');
+  return withProviderFallback(callGroq, callMistral && (async () => {
+    try { return await callMistral(); } catch (err) { markProviderFailure(err); throw err; }
+  }), 'Mistral');
 }
 
 /**
@@ -185,7 +188,6 @@ async function generateAnswer(question, chunks, history = [], revision = null) {
  * @yields {string} text chunks as they arrive
  */
 async function* generateAnswerStream(question, chunks, history = [], revision = null) {
-  const client = getClient();
   const prompt = buildPrompt(question, chunks, history, revision);
   const messages = [{ role: 'user', content: prompt }];
 
@@ -198,16 +200,16 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
     .map((model) => ({
       label: model,
       createStream: () =>
-        client.chat.completions.create({
+        getClient().chat.completions.create({
           model,
           messages,
           temperature: 0.2,
-          max_completion_tokens: 1600,
+          max_completion_tokens: OUTPUT_BUDGET,
           stream: true,
         }),
     }));
 
-  const mistral = getMistralClient();
+  const mistral = isAvailable() ? getMistralClient() : null;
   if (mistral) {
     attempts.push({
       label: `Mistral/${MISTRAL_FALLBACK_MODEL}`,
@@ -216,7 +218,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
           model: MISTRAL_FALLBACK_MODEL,
           messages,
           temperature: 0.2,
-          max_tokens: 1600,
+          max_tokens: OUTPUT_BUDGET,
           stream: true,
         }),
     });
@@ -256,6 +258,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
       return; // success - don't fall through to trying the next attempt
     } catch (err) {
       lastError = err;
+      if (label.startsWith('Mistral/')) markProviderFailure(err);
       const { message } = parseGroqError(err);
 
       // If we already streamed some text to the client for this attempt, we
@@ -275,4 +278,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
   throw new Error(message);
 }
 
-module.exports = { generateAnswer, generateAnswerStream, buildPrompt, formatHint, MODEL };
+function fitAnswerContext(question, chunks, history, revision = null) {
+  return fitEvidence({chunks, history, build: (selected, turns) => buildPrompt(question, selected, turns, revision)});
+}
+module.exports = { generateAnswer, generateAnswerStream, buildPrompt, formatHint, fitAnswerContext, MODEL };
