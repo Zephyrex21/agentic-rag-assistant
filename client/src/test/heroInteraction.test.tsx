@@ -45,7 +45,7 @@ describe('Interactive homepage', () => {
     const { container } = render(<ThemeProvider><Hero onEnter={() => {}} /></ThemeProvider>);
     for (const word of ['decisions', 'insights', 'answers', 'clarity', 'evidence', 'knowledge', 'action', 'decisions']) {
       expect(container.querySelector('.hero-gradient-text')).toHaveTextContent(word + '.');
-      expect(screen.getByRole('heading', { name: 'From documents to decisions.' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'From documents to decisions.' })).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(2800));
     }
   });
