@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { AlertCircle, Sparkles, FileText, ListChecks, GitCompare, Search } from 'lucide-react';
+import { AlertCircle, Sparkles, FileText, ListChecks, GitCompare, ClipboardList } from 'lucide-react';
 import { useConversations } from '../../context/ConversationsContext';
 import { useAuth } from '../../context/AuthContext';
 import { MessageBubble } from './MessageBubble';
@@ -50,7 +50,7 @@ export function ChatPanel() {
           )}
 
           {!threadLoading && !messages?.length && (
-            <section className="py-8 sm:py-16"><div className="mb-6 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Sparkles size={23} /></div><h2 className="text-[clamp(1.8rem,4vw,2.7rem)] font-semibold tracking-[-.045em] text-ink">What would you like to explore?</h2><p className="mt-2 text-sm text-ink-muted">Ask a question or start with a guided prompt.</p><div className="mt-7 grid gap-3 sm:grid-cols-2">{[{icon:FileText,label:"Summarize",prompt:"Summarize the key points of the available documents."},{icon:ListChecks,label:"Extract facts",prompt:"List the key facts and figures in the documents, with citations."},{icon:GitCompare,label:"Compare",prompt:"Compare the major topics or options described in the documents."},{icon:Search,label:"Explore details",prompt:"What are the most important details I should know from these documents?"}].map(({icon:Icon,label,prompt})=><button type="button" key={label} disabled={sending || !activeConversation} onClick={() => {followRef.current = true; void sendMessage(prompt);}} className="feature-tile flex cursor-pointer flex-col items-start gap-2 rounded-2xl border border-border bg-background p-5 text-left transition-colors hover:border-accent disabled:opacity-50"><Icon size={19} className="text-accent"/><span className="text-sm font-semibold text-ink">{label}</span><span className="text-xs leading-relaxed text-ink-muted">{prompt}</span></button>)}</div></section>
+            <section className="py-8 sm:py-16"><div className="mb-6 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Sparkles size={23} /></div><h2 className="text-[clamp(1.8rem,4vw,2.7rem)] font-semibold tracking-[-.045em] text-ink">What would you like to explore?</h2><p className="mt-2 text-sm text-ink-muted">Ask a question or start with a guided prompt.</p><div className="mt-7 grid gap-3 sm:grid-cols-2">{[{icon:FileText,label:"Summarize",prompt:"Summarize the key points of the available documents, with citations and any evidence gaps."},{icon:ListChecks,label:"Extract facts",prompt:"List the key facts and figures in the documents, with citations."},{icon:GitCompare,label:"Compare",prompt:"Compare the major topics or options described in the documents, citing each side."},{icon:ClipboardList,label:"Evidence brief",prompt:"Create a concise evidence brief of the available documents, including key findings and missing information."}].map(({icon:Icon,label,prompt})=><button type="button" key={label} disabled={sending || !activeConversation} onClick={() => {followRef.current = true; void sendMessage(prompt);}} className="feature-tile flex cursor-pointer flex-col items-start gap-2 rounded-2xl border border-border bg-background p-5 text-left transition-colors hover:border-accent disabled:opacity-50"><Icon size={19} className="text-accent"/><span className="text-sm font-semibold text-ink">{label}</span><span className="text-xs leading-relaxed text-ink-muted">{prompt}</span></button>)}</div></section>
           )}
           <AnimatePresence initial={false}>
             {activeConversation?.messages.map((m) => (
@@ -89,3 +89,4 @@ export function ChatPanel() {
     </div>
   );
 }
+

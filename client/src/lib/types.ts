@@ -54,6 +54,7 @@ export interface AgentStep {
   tool: 'search_documents' | 'list_documents' | string;
   query: string | null;
   chunksFound: number;
+  queryVariantCount?: number;
   rescueTriggered: boolean;
   durationMs: number;
 }

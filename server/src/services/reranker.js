@@ -1,3 +1,4 @@
+const { analysisIntent } = require('./documentAnalysis');
 const { isCrossDocument } = require('./evidenceCoverage');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
@@ -34,7 +35,7 @@ include any passage that describes the subject, its purpose, or its main feature
 part of a fuller answer. Reserve an empty result for when the passages are genuinely about a different
 topic entirely, not just partial or high-level relative to the question.
 
-${isCrossDocument(question) ? 'For comparisons, include topically relevant partial evidence from each distinct side/document when available; do not select unrelated passages merely for variety.\n\n' : ''}${list}
+${['summary', 'brief'].includes(analysisIntent(question)) ? 'For a requested overview or brief, prefer distinct relevant topics instead of redundant passages. Do not include unrelated passages just for variety.\n\n' : ''}${isCrossDocument(question) ? 'For comparisons, include topically relevant partial evidence from each distinct side/document when available; do not select unrelated passages merely for variety.\n\n' : ''}${list}
 
 Respond with ONLY a JSON array of the relevant passage numbers, ordered from most to least relevant. Maximum 6 numbers. If none are relevant, respond with an empty array [].
 Example format: [3, 1, 7]

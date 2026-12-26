@@ -360,6 +360,7 @@ function PlanStepRow({ step }: { step: AgentStep }) {
       </div>
       <span className="pl-[17px] text-ink-muted">
         {step.chunksFound > 0 ? `${step.chunksFound} passage(s) found` : 'nothing relevant found'}
+        {step.queryVariantCount !== undefined && ` · ${step.queryVariantCount} search ${step.queryVariantCount === 1 ? 'query' : 'queries'}`}
         {step.rescueTriggered && ' · rescued'}
       </span>
     </li>

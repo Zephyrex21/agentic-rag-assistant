@@ -1,4 +1,5 @@
-const { isCrossDocument, prioritizeCoverage } = require('./evidenceCoverage');
+const { isCrossDocument } = require('./evidenceCoverage');
+const { analysisHint, prioritizeAnalysis } = require('./documentAnalysis');
 const { calculationContext } = require('./calculator');
 const { fitEvidence, OUTPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
@@ -124,7 +125,7 @@ ANSWER:`;
    - Use a code block for actual code, commands, file paths, or configuration values mentioned in the sources.
    - Sparingly, when the sources describe an actual process, sequence, architecture, or hierarchy that's genuinely easier to follow as a diagram than as a list, you may include ONE mermaid diagram using a \`\`\`mermaid fenced code block (e.g. \`flowchart LR\`, \`sequenceDiagram\`). This is an occasional option, not a default - most answers, even structured ones, don't need one. Never put a "(Source N)" citation inside the diagram itself (it isn't valid inside diagram syntax and won't render correctly) - cite the relevant sources in the prose around the diagram instead.
    - If the content is a single fact or a few connected sentences, just write prose - don't force a list, table, header, or diagram onto something that doesn't need one.
-${isCrossDocument(question) ? 'For comparisons, distinguish document-specific findings and cite each side separately. If sources disagree, report both with their citations; if a requested side is missing, state that coverage is incomplete rather than assuming agreement or absence.\n' : ''}${formatHint(question)}7. If the conversation so far gives context for this question (e.g. "it", "that", "the second one"), use it to understand what's being asked - but still answer only from the sources below.
+${isCrossDocument(question) ? 'For comparisons, distinguish document-specific findings and cite each side separately. If sources disagree, report both with their citations; if a requested side is missing, state that coverage is incomplete rather than assuming agreement or absence.\n' : ''}${analysisHint(question)}${formatHint(question)}7. If the conversation so far gives context for this question (e.g. "it", "that", "the second one"), use it to understand what's being asked - but still answer only from the sources below.
 
 ${historyBlock}${revisionBlock}${derivedBlock}SOURCES:
 ${context}
@@ -283,6 +284,6 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
 }
 
 function fitAnswerContext(question, chunks, history, revision = null, calculations = []) {
-  return fitEvidence({chunks: prioritizeCoverage(chunks, question), history, build: (selected, turns) => buildPrompt(question, selected, turns, revision, calculations)});
+  return fitEvidence({chunks: prioritizeAnalysis(chunks, question), history, build: (selected, turns) => buildPrompt(question, selected, turns, revision, calculations)});
 }
 module.exports = { generateAnswer, generateAnswerStream, buildPrompt, formatHint, fitAnswerContext, MODEL };

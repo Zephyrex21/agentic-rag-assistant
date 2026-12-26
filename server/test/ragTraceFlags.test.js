@@ -16,10 +16,11 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
 
 const CHUNK = { id: 'c1', metadata: { documentId: 'doc-1', filename: 'a.pdf', chunkIndex: 0, section: null, text: 'Some passage about networks.' } };
 inject('db/documentStore.js', { list: async () => [{id:'doc-1',status:'ready'}] });
-inject('services/embeddings.js', { embedOne: async () => [0.1, 0.2], embedBatch: async () => [[0.1, 0.2]] });
+let embeds = 0, expansions = 0;
+inject('services/embeddings.js', { embedOne: async () => { embeds++; return [0.1, 0.2]; }, embedBatch: async () => [[0.1, 0.2]] });
 inject('services/pinecone.js', { queryVectors: async () => [{ ...CHUNK, score: 0.9 }], upsertVectors: async () => {} });
 inject('services/keywordSearch.js', { keywordSearch: async () => [] });
-inject('services/queryExpansion.js', { expandQuery: async () => ['variant one', 'variant two'] });
+inject('services/queryExpansion.js', { expandQuery: async () => { expansions++; return ['variant one', 'variant two', ' VARIANT ONE ', 'tell me about this document']; } });
 inject('services/reranker.js', { rerank: async (_q, candidates, topK) => candidates.slice(0, topK) });
 
 const { runRetrieval } = require('../src/services/rag');
@@ -37,4 +38,14 @@ test('runRetrieval - records expansionEnabled so the trace never says "Disabled"
   const expansionStage = trace.stages.find((s) => s.key === 'expansion');
   assert.strictEqual(expansionStage.data.enabled, true);
   assert.deepStrictEqual(expansionStage.data.variants, ['variant one', 'variant two']);
+});
+
+test('agent tool search skips redundant expansion and runs one embedding lookup by default', async () => {
+  const { executeToolCalls } = require('../src/services/agenticRag');
+  const beforeEmbeds = embeds, beforeExpansions = expansions;
+  const [result] = await executeToolCalls([{id:'a',function:{name:'search_documents',arguments:JSON.stringify({query:'network facts'})}}],['doc-1'],'Summarize the document',null);
+  assert.strictEqual(embeds-beforeEmbeds,1);
+  assert.strictEqual(expansions-beforeExpansions,0);
+  assert.strictEqual(result.step.queryVariantCount,1);
+  assert.ok(result.chunks.length);
 });

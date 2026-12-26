@@ -1,4 +1,5 @@
 const { isCrossDocument } = require('./evidenceCoverage');
+const { analysisIntent } = require('./documentAnalysis');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
@@ -28,6 +29,9 @@ const PLANNER_MODEL_FALLBACK =
 // refine a search. Bounds cost/latency either way: worst case is
 // AGENTIC_MAX_STEPS turns, each potentially with a few parallel calls.
 const MAX_STEPS = parseIntEnv('AGENTIC_MAX_STEPS', 3, { min: 1 });
+// The planner already produces focused search queries. On the free tier,
+// expanding each of them again compounds provider usage with little benefit.
+const ENABLE_AGENTIC_QUERY_EXPANSION = process.env.ENABLE_AGENTIC_QUERY_EXPANSION === 'true';
 
 // Mirrors rag.js's own dedup constants - kept as a small intentional
 // duplication rather than importing rag.js's private module-scope values
@@ -55,7 +59,7 @@ function buildPlannerSystemPrompt(maxSteps) {
 
 Rules:
 1. For ANY question that could be answered using the uploaded documents - factual questions, "what/how/why/when" questions, requests to summarize or explain something, anything about specific content - you MUST call search_documents at least once. Never skip searching because you think you already know the answer: the documents are the only source of truth here, not your own knowledge. Vague references like "tell me about this document", "summarize this", "what is this about", or "explain the file" are content questions about the uploaded documents, not meta questions - always search for them (a broad query like "main topics and key points" works well when the question doesn't name a specific subject).
-2. If the question has multiple distinct parts, or compares two or more things, call search_documents once per part with a focused query for each part - don't cram everything into one search.
+2. Start with one focused search for simple questions and summaries. For genuinely distinct parts of a comparison, search separately only when needed. Avoid redundant searches.
 3. If a result doesn't seem to fully answer the question, you may call search_documents again with a refined or different query.
 4. Use list_documents only for meta-questions about what's available, or to confirm a document exists before scoping a search to it.
 5. Only respond with plain text and no tool call if the message is a greeting, a thank-you, or a question about what this assistant can do in general - never for a question about specific content, even if you think you already know the answer.
@@ -166,7 +170,7 @@ async function executeToolCalls(toolCalls, documentIds, fallbackQuery, userId, a
         // this document"-style broadness signal that a narrower phrasing
         // wouldn't have needed in the first place).
         const { query, usedFallback } = resolveSearchQuery(args, fallbackQuery);
-        const result = await runRetrieval(query, documentIds, fallbackQuery, userId);
+        const result = await runRetrieval(query, documentIds, fallbackQuery, userId, { expand: ENABLE_AGENTIC_QUERY_EXPANSION });
         const chunks = result.chunks || [];
         let summary = chunks.length
           ? `Found ${chunks.length} relevant passage(s): ${chunks
@@ -187,6 +191,7 @@ async function executeToolCalls(toolCalls, documentIds, fallbackQuery, userId, a
             tool: 'search_documents',
             query,
             chunksFound: chunks.length,
+            queryVariantCount: result.traceRaw?.queryVariantCount,
             rescueTriggered: !!result.traceRaw?.rescueTriggered,
             durationMs: Date.now() - stepStart,
           },
@@ -397,7 +402,7 @@ async function runAgenticRetrieval(question, documentIds, history = [], opts = {
 
   const before = plan.chunks.length;
   const dedupStart = Date.now();
-  const finalChunks = ENABLE_DEDUPLICATION ? dedupeChunks(plan.chunks, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(question)) : plan.chunks;
+  const finalChunks = ENABLE_DEDUPLICATION ? dedupeChunks(plan.chunks, DEDUP_SIMILARITY_THRESHOLD, (isCrossDocument(question) || ['summary', 'brief'].includes(analysisIntent(question)))) : plan.chunks;
   traceRaw.dedupMs = Date.now() - dedupStart;
   traceRaw.dedupEnabled = ENABLE_DEDUPLICATION;
   traceRaw.before = before;

@@ -1,4 +1,5 @@
-const { isCrossDocument, documentCount, prioritizeCoverage } = require('./evidenceCoverage');
+const { isCrossDocument, documentCount } = require('./evidenceCoverage');
+const { analysisIntent, prioritizeAnalysis } = require('./documentAnalysis');
 const { restrictGuestScope, guestDemoIds } = require('./guestScope');
 const documentStore = require('../db/documentStore');
 const { trimHistory } = require('./tokenBudget');
@@ -297,7 +298,7 @@ function toChunkRef(c) {
  *   gatherCandidates - see its own doc comment for why this is the actual
  *   security boundary, not just a display filter.
  */
-async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) {
+async function runRetrieval(searchQuery, documentIds, originalQuestion, userId, { expand = true } = {}) {
   const broadnessQuery = originalQuestion || searchQuery;
   const traceRaw = {};
 
@@ -307,12 +308,21 @@ async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) 
   // variants' results get fused together by RRF below - a chunk multiple
   // variants agree on naturally outranks one only a single phrasing found.
   let t = Date.now();
-  const expandedQueries = ENABLE_QUERY_EXPANSION ? await expandQuery(searchQuery) : [];
+  const expansionEnabled = ENABLE_QUERY_EXPANSION && expand;
+  const rawVariants = expansionEnabled ? await expandQuery(searchQuery) : [];
+  // Duplicate variants waste embedding, vector and keyword requests.
+  const seenQueries = new Set([searchQuery.trim().toLowerCase().replace(/\s+/g, ' ')]);
+  const expandedQueries = rawVariants.filter(q => {
+    const key = q.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!key || seenQueries.has(key)) return false;
+    seenQueries.add(key);
+    return true;
+  });
   traceRaw.expansionMs = Date.now() - t;
   // traceBuilder's "Query Expansion" stage reads this flag - without it the
   // trace claimed "Disabled" even while several query variants were being
   // searched (every other stage's *Enabled flag was already recorded).
-  traceRaw.expansionEnabled = ENABLE_QUERY_EXPANSION;
+  traceRaw.expansionEnabled = expansionEnabled;
   traceRaw.expandedQueries = expandedQueries;
   const queries = [searchQuery, ...expandedQueries];
   traceRaw.queryVariantCount = queries.length;
@@ -340,7 +350,7 @@ async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) 
     .filter((c) => c.id);
   // Diversity affects only the candidates presented for relevance judgment.
   // Do not promote weak hits into the unranked fallback.
-  const fusedPool = (ENABLE_RERANKING ? prioritizeCoverage(rankedPool, broadnessQuery) : rankedPool)
+  const fusedPool = (ENABLE_RERANKING ? prioritizeAnalysis(rankedPool, broadnessQuery) : rankedPool)
     .slice(0, CANDIDATE_POOL);
   traceRaw.candidatePoolRawCount = fusedPool.length;
 
@@ -348,7 +358,7 @@ async function runRetrieval(searchQuery, documentIds, originalQuestion, userId) 
   // limited candidate budget - more likely to happen now that multi-query
   // retrieval searches the same corpus from several angles at once.
   t = Date.now();
-  const candidatePool = ENABLE_DEDUPLICATION ? dedupeChunks(fusedPool, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(broadnessQuery)) : fusedPool;
+  const candidatePool = ENABLE_DEDUPLICATION ? dedupeChunks(fusedPool, DEDUP_SIMILARITY_THRESHOLD, (isCrossDocument(broadnessQuery) || ['summary', 'brief'].includes(analysisIntent(broadnessQuery)))) : fusedPool;
   traceRaw.dedupMs = Date.now() - t;
   traceRaw.dedupEnabled = ENABLE_DEDUPLICATION;
   traceRaw.candidatePoolCount = candidatePool.length;
@@ -652,7 +662,7 @@ async function runBackgroundVerification({
       if (research.chunks && research.chunks.length > 0) {
         const seenIds = new Set(workingChunks.map((c) => c.id));
         const merged = [...workingChunks, ...research.chunks.filter((c) => !seenIds.has(c.id))];
-        revisedChunks = ENABLE_DEDUPLICATION ? dedupeChunks(merged, DEDUP_SIMILARITY_THRESHOLD, isCrossDocument(question)) : merged;
+        revisedChunks = ENABLE_DEDUPLICATION ? dedupeChunks(merged, DEDUP_SIMILARITY_THRESHOLD, (isCrossDocument(question) || ['summary', 'brief'].includes(analysisIntent(question)))) : merged;
       }
     } catch (err) {
       console.warn(`[rag] re-search on revision failed (${err.message}), revising with the existing chunks only.`);
@@ -770,7 +780,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
 
   const fitted = fitAnswerContext(question, chunks, history, null, traceRaw.calculations);
   const workingChunks = fitted.chunks;
-  if (isCrossDocument(question)) {
+  if (isCrossDocument(question) || analysisIntent(question)) {
     traceRaw.evidenceCoverage = { documentsRetrieved: documentCount(chunks), documentsUsed: documentCount(workingChunks) };
   }
   const preliminarySources = buildSources(workingChunks, listsUsed, new Set());

@@ -13,7 +13,7 @@ const TOOL_DEFINITIONS = [
     function: {
       name: 'search_documents',
       description:
-        'Search the uploaded documents for passages relevant to a specific query. Runs hybrid (vector + keyword) search with reranking - call it once per distinct piece of information you need. For a question with multiple parts, or one comparing two or more things, call it once per part with a focused query for each part rather than one combined query.',
+        'Search the uploaded documents for passages relevant to a specific query. Runs hybrid (vector + keyword) search with reranking - Start with one focused query. Search another distinct part only when needed; avoid repeated searches.',
       parameters: {
         type: 'object',
         properties: {

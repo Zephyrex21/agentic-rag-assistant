@@ -6,20 +6,33 @@ const OUTPUT_BUDGET = parseIntEnv('LLM_OUTPUT_TOKEN_BUDGET', 1200, { min: 256, m
 function estimateTokens(text) {
   return Math.ceil(Buffer.byteLength(String(text ?? ''), 'utf8') / 3);
 }
+function fitHistoryEntry(entry, budget, keepStart = false) {
+  if (budget <= 8) return null;
+  const chars = Array.from(String(entry.content ?? ''));
+  while (chars.length && estimateTokens(chars.join('')) + 8 > budget) {
+    const remove = Math.max(1, Math.ceil(chars.length / 4));
+    chars.splice(keepStart ? Math.max(0, chars.length - remove) : 0, remove);
+  }
+  return chars.length ? { ...entry, content: chars.join('') } : null;
+}
 function trimHistory(history = [], budget = 650) {
   const kept = [];
   let remaining = budget;
-  for (const entry of [...history].reverse()) {
-    if (remaining <= 16) break;
-    const content = String(entry.content ?? '');
-    const chars = Array.from(content);
-    while (chars.length && estimateTokens(chars.join('')) + 8 > remaining) {
-      chars.splice(0, Math.max(1, Math.ceil(chars.length / 4)));
-    }
-    if (!chars.length) break;
-    const trimmed = chars.join('');
-    kept.unshift({ ...entry, content: trimmed });
-    remaining -= estimateTokens(trimmed) + 8;
+  // Keep a slice of the latest user question even after a very long answer.
+  // This helps resolve "what about the second one?" within the same budget.
+  const lastUser = history.findLastIndex(entry => entry.role === 'user');
+  const latestExchangeCost = lastUser >= 0
+    ? history.slice(lastUser).reduce((sum, entry) => sum + estimateTokens(entry.content) + 8, 0) : 0;
+  const reserve = lastUser >= 0 && lastUser < history.length - 1 && budget >= 48 && latestExchangeCost > budget
+    ? fitHistoryEntry(history[lastUser], Math.floor(budget / 3), true) : null;
+  if (reserve) remaining -= estimateTokens(reserve.content) + 8;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (reserve && i === lastUser) { kept.unshift(reserve); continue; }
+    if (remaining <= 16) continue;
+    const entry = fitHistoryEntry(history[i], remaining, history[i].role === 'user');
+    if (!entry) continue;
+    kept.unshift(entry);
+    remaining -= estimateTokens(entry.content) + 8;
   }
   return kept;
 }
