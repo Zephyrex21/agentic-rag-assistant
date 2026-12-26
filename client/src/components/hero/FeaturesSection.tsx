@@ -23,11 +23,11 @@ export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
           </div>
           <motion.div initial={reduceMotion ? false : { opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="rounded-[28px] border border-border bg-surface p-4 sm:p-7" style={{ boxShadow: 'var(--shadow-lg)' }}>
             <div className="flex items-center justify-between gap-2 border-b border-border pb-4 text-xs text-ink-muted"><span>Illustrative demo</span><span className="flex items-center gap-1"><Check size={13} /> Source linked</span></div>
-            <p className="mt-5 rounded-xl bg-background px-4 py-3 text-sm font-medium text-ink">What does the Wrenfield Ledger plan cost?</p>
-            <p className="mt-5 text-[15px] leading-relaxed text-ink">The plan costs <strong>$34/month</strong> and includes 10 seats. <span className="rounded-md bg-accent/10 px-1.5 py-0.5 text-xs font-semibold text-accent">1</span></p>
+            <p className="mt-5 rounded-xl bg-background px-4 py-3 text-sm font-medium text-ink">What does the Wrenfield Ledger Team plan cost?</p>
+            <p className="mt-5 text-[15px] leading-relaxed text-ink">The plan costs <strong>$34/month</strong> and includes up to 10 seats. <span className="rounded-md bg-accent/10 px-1.5 py-0.5 text-xs font-semibold text-accent">1</span></p>
             <div className="mt-5 rounded-xl border border-border bg-surface-raised p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-ink"><FileText size={16} className="text-accent" /> Sample pricing document</div>
-              <p className="mt-2 border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink-muted">Wrenfield Ledger — $34 per month; 10 seats included.</p>
+              <p className="mt-2 border-l-2 border-accent pl-3 text-sm leading-relaxed text-ink-muted">Wrenfield Ledger Team — $34 per month; up to 10 user seats.</p>
             </div>
           </motion.div>
         </div>

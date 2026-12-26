@@ -51,5 +51,5 @@ export function OAuthCallbackHandler() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <AuthModal open={open} onOpenChange={setOpen} />;
+  return <AuthModal open={open} onOpenChange={setOpen} preserveAuthErrorOnOpen />;
 }

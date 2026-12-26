@@ -36,6 +36,8 @@ interface AuthModalProps {
   // Changes the copy after guest quota is exhausted. The dialog remains
   // dismissible; the server still enforces the quota.
   forced?: boolean;
+  // OAuth callbacks arrive with an error already set in context.
+  preserveAuthErrorOnOpen?: boolean;
 }
 
 const MODE_COPY: Record<AuthMode, { title: string; subtitle: string; codeSubtitle: (email: string) => string; toggleLabel: string }> = {
@@ -67,7 +69,7 @@ const MODE_COPY: Record<AuthMode, { title: string; subtitle: string; codeSubtitl
  * account; everything already in the guest pool stays exactly where it
  * was, visible again the moment someone logs back out.
  */
-export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced = false }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced = false, preserveAuthErrorOnOpen = false }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -109,7 +111,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
   // attempt would be confusing, not convenient.
   useEffect(() => {
     if (open) {
-      clearAuthError();
+      if (!preserveAuthErrorOnOpen) clearAuthError();
       setMode(initialMode);
       setStep('email');
       setDigits(Array(CODE_LENGTH).fill(''));
