@@ -32,7 +32,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
       <div className="flex items-center justify-between px-5 pt-5">
         <span className="flex items-center gap-2.5">
           <LogoMark size={19} />
-          <span className="font-signal-display text-[19px] italic leading-none text-ink">Signal</span>
+          <span className="text-[19px] font-semibold tracking-tight leading-none text-ink">Signal</span>
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -48,7 +48,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
         </div>
       </div>
       <div className="mt-1 flex items-center justify-between px-5">
-        <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-ink-muted">
+        <p className="text-[11px] text-ink-muted">
           Grounded document intelligence
         </p>
         <kbd className="hidden items-center gap-0.5 rounded-md border border-border bg-background px-1.5 py-1 font-mono text-[10px] text-ink-muted sm:flex">
@@ -60,7 +60,7 @@ export function Sidebar({ chatsSlot, documentsSlot, newConversationSlot, tab, on
           AuthContext.tsx); this is purely an opt-in affordance. A logged-in
           person's email is shown so it's always clear whose documents/
           conversations are currently in view. */}
-      <div className="mx-5 mt-3 flex items-center justify-between rounded-xl border border-border-subtle bg-background px-3 py-2">
+      <div className="mx-4 mt-5 flex items-center justify-between rounded-2xl border border-border-subtle bg-background px-3 py-3">
         {user ? (
           <>
             <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink">

@@ -70,9 +70,9 @@ test('POST /api/auth/otp/request - an email-send failure (e.g. bad SMTP creds) i
   });
 
   const res = await request(app).post('/api/auth/otp/request').send({ email: 'new@example.com' });
-  assert.strictEqual(res.status, 500);
+  assert.strictEqual(res.status, 503);
   assert.strictEqual(res.body.error.code, 'OTP_EMAIL_FAILED');
-  assert.match(res.body.error.message, /SMTP/i);
+  assert.doesNotMatch(res.body.error.message, /SMTP|535/i);
 });
 
 test('POST /api/auth/otp/request - a second request for the same email within the cooldown is rejected with 429', async (t) => {

@@ -71,10 +71,9 @@ export function EmptyState() {
         </span>
       </motion.div>
       <motion.div variants={item}>
-        <h2 className="font-signal-display text-[32px] italic leading-none text-ink">Awaiting a signal</h2>
+        <h2 className="text-[32px] font-semibold tracking-tight leading-tight text-ink">Your document workspace</h2>
         <p className="mt-2.5 max-w-xs text-sm leading-relaxed text-ink-muted">
-          Upload a document from the sidebar, then ask it anything - every answer is traced back to the exact
-          passage it came from.
+          Start a conversation to explore the available documents. Sign in to upload your own files and keep your workspace private.
         </p>
       </motion.div>
       <motion.button
@@ -84,7 +83,7 @@ export function EmptyState() {
         whileHover={{ scale: 1.04, y: -1 }}
         whileTap={{ scale: 0.96 }}
         transition={{ type: 'spring', stiffness: 400, damping: 20 }}
-        className="mt-1 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-accent-ink cursor-pointer"
+        className="mt-1 rounded-xl bg-accent px-5 py-3 text-sm font-medium text-accent-ink cursor-pointer"
         style={{ boxShadow: '0 4px 20px -4px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent)' }}
       >
         New conversation

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { AlertCircle, Sparkles } from 'lucide-react';
+import { AlertCircle, Sparkles, FileText, ListChecks, GitCompare, Search } from 'lucide-react';
 import { useConversations } from '../../context/ConversationsContext';
 import { useAuth } from '../../context/AuthContext';
 import { MessageBubble } from './MessageBubble';
@@ -14,26 +14,34 @@ export function ChatPanel() {
     useConversations();
   const { user, guestQueriesRemaining } = useAuth();
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
 
   const messages = activeConversation?.messages;
   const lastMessage = messages?.[messages.length - 1];
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: lastMessage?.isStreaming ? 'auto' : 'smooth' });
+    if (followRef.current) bottomRef.current?.scrollIntoView({ behavior: lastMessage?.isStreaming ? 'auto' : 'smooth' });
     // lastMessage?.content.length is the key addition here - without it,
     // the view wouldn't auto-scroll as streamed text grows, since the
     // message COUNT doesn't change during streaming, only its content does.
   }, [messages?.length, lastMessage?.content.length, sending]);
+
+  useEffect(() => { followRef.current = true; }, [activeConversationId]);
 
   if (!activeConversationId) {
     return <EmptyState />;
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-background">
+      <header className="flex min-h-16 items-center justify-between gap-4 border-b border-border px-5 sm:px-8">
+        <div className="min-w-0"><h1 className="truncate text-[15px] font-semibold text-ink">{activeConversation?.title || "New conversation"}</h1><p className="mt-0.5 text-xs text-ink-muted">Answers grounded in your sources</p></div>
+        <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-ink-muted sm:flex"><span className="size-1.5 rounded-full bg-accent" /> {user ? "Private workspace" : "Demo workspace"}</span>
+      </header>
       <DocumentScopeBar />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-6 sm:px-6">
+      <div ref={scrollRef} onScroll={() => { const el = scrollRef.current; if (el) followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-3xl flex-col gap-7 px-5 py-8 sm:px-8">
           {threadLoading && (
             <>
               <MessageSkeleton />
@@ -41,6 +49,9 @@ export function ChatPanel() {
             </>
           )}
 
+          {!threadLoading && !messages?.length && (
+            <section className="py-8 sm:py-16"><div className="mb-6 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Sparkles size={23} /></div><h2 className="text-3xl font-semibold tracking-tight text-ink">What would you like to explore?</h2><p className="mt-2 text-sm text-ink-muted">Ask a question or start with a guided prompt.</p><div className="mt-7 grid gap-3 sm:grid-cols-2">{[{icon:FileText,label:"Summarize",prompt:"Summarize the key points of the available documents."},{icon:ListChecks,label:"Extract facts",prompt:"List the key facts and figures in the documents, with citations."},{icon:GitCompare,label:"Compare",prompt:"Compare the major topics or options described in the documents."},{icon:Search,label:"Explore details",prompt:"What are the most important details I should know from these documents?"}].map(({icon:Icon,label,prompt})=><button type="button" key={label} disabled={sending} onClick={() => {followRef.current = true; void sendMessage(prompt);}} className="flex cursor-pointer flex-col items-start gap-2 rounded-2xl border border-border bg-surface p-4 text-left transition-colors hover:border-accent disabled:opacity-50"><Icon size={19} className="text-accent"/><span className="text-sm font-semibold text-ink">{label}</span><span className="text-xs leading-relaxed text-ink-muted">{prompt}</span></button>)}</div></section>
+          )}
           <AnimatePresence initial={false}>
             {activeConversation?.messages.map((m) => (
               <MessageBubble key={m.id} message={m} />
@@ -58,7 +69,7 @@ export function ChatPanel() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-2xl">
+      <div className="mx-auto w-full max-w-3xl px-5 pb-4 sm:px-8">
         {/* Guest-only, and only once the free allowance is running low - a
             heads-up before the forced sign-in modal (see GuestLimitGate.tsx)
             rather than that modal being the person's first sign that guest
@@ -72,7 +83,8 @@ export function ChatPanel() {
               : "1 free guest question left after this one."}
           </div>
         )}
-        <Composer onSend={(text) => sendMessage(text)} disabled={sending} />
+        <Composer onSend={(text) => { followRef.current = true; void sendMessage(text); }} disabled={sending} />
+        <p className="mt-2 text-center text-[11px] text-ink-muted">AI can make mistakes. Check important answers against the cited sources.</p>
       </div>
     </div>
   );

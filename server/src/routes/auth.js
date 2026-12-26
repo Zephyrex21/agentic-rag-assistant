@@ -121,9 +121,9 @@ router.post('/otp/request', async (req, res) => {
     console.error('[auth] otp/request - sending the email failed:', err.message);
     return errorResponse(
       res,
-      500,
+      503,
       'OTP_EMAIL_FAILED',
-      "Your code was generated but the email failed to send. If you're the site owner: double-check SMTP_HOST/SMTP_USER/SMTP_PASS (and that 2-Step Verification + the App Password are still active) in your server's env vars."
+      'We could not send a sign-in code right now. Please wait a moment and try again. You can still browse your workspace.'
     );
   }
 

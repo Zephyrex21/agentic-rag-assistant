@@ -28,7 +28,7 @@ export function AppShell({ sidebar, main }: AppShellProps) {
       </div>
 
       {/* Desktop sidebar - always visible, static */}
-      <aside className="hidden w-[19rem] shrink-0 border-r border-border md:block" style={{ boxShadow: 'var(--shadow-lg)' }}>
+      <aside className="hidden w-[18rem] shrink-0 border-r border-border md:block" >
         {sidebar}
       </aside>
 
@@ -76,7 +76,7 @@ export function AppShell({ sidebar, main }: AppShellProps) {
             <Menu size={16} />
           </button>
           <LogoMark size={18} />
-          <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-ink-muted">Signal</span>
+          <span className="text-sm font-semibold tracking-tight text-ink">Signal</span>
         </div>
 
         <div className="min-h-0 flex-1">{main}</div>

@@ -28,6 +28,7 @@ async function upsert({ email, codeHash, expiresAt }) {
       email: email.toLowerCase().trim(),
       code_hash: codeHash,
       expires_at: expiresAt,
+      created_at: new Date().toISOString(),
       attempts: 0,
     },
     { onConflict: 'email' }

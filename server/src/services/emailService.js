@@ -72,6 +72,7 @@ async function sendViaSendgrid(email, code) {
 
   const res = await fetch(SENDGRID_API_URL, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${readEnv('SENDGRID_API_KEY')}`,
       'Content-Type': 'application/json',
@@ -109,6 +110,7 @@ async function sendViaResend(email, code) {
 
   const res = await fetch(RESEND_API_URL, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${readEnv('RESEND_API_KEY')}`,
       'Content-Type': 'application/json',
@@ -130,6 +132,9 @@ function getSmtpTransporter() {
       // true for port 465 (implicit TLS), false for 587/others (STARTTLS,
       // which nodemailer negotiates automatically) - see .env.example.
       secure: readEnv('SMTP_SECURE') === 'true',
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: { user: readEnv('SMTP_USER'), pass: readEnv('SMTP_PASS') },
     });
   }
@@ -142,53 +147,35 @@ async function sendViaSmtp(email, code) {
   await getSmtpTransporter().sendMail({ from, to: email, subject, text, html });
 }
 
-/**
- * Sends the OTP sign-in code by email. Tries, in order:
- *   1. SendGrid (SENDGRID_API_KEY + SENDGRID_FROM set) - preferred when
- *      you DON'T own a domain, since it's the only one of the three that's
- *      both a fast HTTP API AND works for arbitrary recipients without one.
- *   2. Resend (RESEND_API_KEY set) - preferred instead once you DO own a
- *      verified domain (see RESEND_FROM's comment in .env.example);
- *      without one it can only deliver to the account's own signup email.
- *   3. SMTP (SMTP_HOST/SMTP_USER/SMTP_PASS all set) - a fallback for
- *      anyone who'd rather bring their own mail server/provider than sign
- *      up for either of the above. Works for any recipient regardless of
- *      domain ownership (it's just a normal email from your own address),
- *      just with more latency than an HTTP API call.
- *   4. None configured - logs the code to the server console instead of
- *      emailing it. That fallback exists specifically so this whole
- *      feature works out of the box in local dev with zero email-provider
- *      setup, matching this project's existing "missing optional config =
- *      the feature quietly degrades instead of hard-failing" pattern
- *      elsewhere (e.g. MISTRAL_API_KEY in .env.example). This is a
- *      LOCAL-DEV convenience only, never something to leave relied-on in a
- *      real deployment - anyone with server log access (not just the
- *      account holder) could read every code, which defeats the entire
- *      point of emailing it.
- *
- * Any failure here is intentionally left to throw straight out to the
- * caller (routes/auth.js) rather than being swallowed - that's what lets
- * the route tell the difference between "the DB write failed" and "the
- * email itself failed" and return a message that actually points at the
- * right thing to check.
- */
+/** Try each configured provider in order; never log OTPs in production. */
 async function sendOtpEmail(email, code) {
-  if (sendgridConfigured()) {
-    return sendViaSendgrid(email, code);
+  const providers = [
+    ['SendGrid', sendgridConfigured, sendViaSendgrid],
+    ['Resend', resendConfigured, sendViaResend],
+    ['SMTP', smtpConfigured, sendViaSmtp],
+  ];
+  const failures = [];
+  for (const [name, configured, send] of providers) {
+    if (!configured()) continue;
+    try {
+      await send(email, code);
+      console.info('[email] OTP accepted by ' + name);
+      return;
+    } catch (err) {
+      // Never log a provider response body, recipient, or OTP; responses
+      // can echo sensitive data. Record only the provider and status.
+      const status = String(err?.message || '').match(/responded (\d{3})/)?.[1];
+      const safeCode = String(err?.code || '').match(/^[A-Z0-9_]+$/)?.[0];
+      const detail = [name, status || safeCode || 'delivery failed'].join(' ');
+      failures.push(detail);
+      console.warn('[email] ' + detail + '; trying next configured provider');
+    }
   }
-  if (resendConfigured()) {
-    return sendViaResend(email, code);
+  if (failures.length || process.env.NODE_ENV === 'production') {
+    throw new Error('Email delivery unavailable (' + (failures.join(', ') || 'no configured provider') + ')');
   }
-  if (smtpConfigured()) {
-    return sendViaSmtp(email, code);
-  }
-
   if (!loggedDevModeWarning) {
-    console.warn(
-      '[email] No email provider is configured (SENDGRID_API_KEY, RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) - ' +
-        'OTP codes will be logged to the console instead of emailed. See .env.example before deploying anywhere ' +
-        "real users will sign in - SendGrid's Single Sender Verification is the easiest option if you don't own a domain."
-    );
+    console.warn('[email] No provider configured; local development only.');
     loggedDevModeWarning = true;
   }
   console.log(`[email] (dev mode, not actually sent) OTP code for ${email}: ${code}`);

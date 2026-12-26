@@ -62,7 +62,7 @@ test('sendOtpEmail - SendGrid without SENDGRID_FROM is not considered configured
   assert.strictEqual(capturedUrl, 'https://api.resend.com/emails');
 });
 
-test('sendOtpEmail - a non-2xx SendGrid response throws with the response body included', async (t) => {
+test('sendOtpEmail - a non-2xx SendGrid response throws a sanitized provider status', async (t) => {
   process.env.SENDGRID_API_KEY = 'test-sendgrid-key';
   process.env.SENDGRID_FROM = 'me@gmail.com';
   t.mock.method(globalThis, 'fetch', async () => new Response('{"errors":[{"message":"does not match a verified Sender Identity"}]}', { status: 403, statusText: 'Forbidden' }));
@@ -72,7 +72,7 @@ test('sendOtpEmail - a non-2xx SendGrid response throws with the response body i
     () => emailService.sendOtpEmail('anyone@example.com', '123456'),
     (err) => {
       assert.match(err.message, /403/);
-      assert.match(err.message, /verified Sender Identity/);
+      assert.doesNotMatch(err.message, /verified Sender Identity/);
       return true;
     }
   );
@@ -103,7 +103,7 @@ test('sendOtpEmail - prefers Resend (a plain HTTPS call) over SMTP when both are
   assert.strictEqual(body.from, 'RAG Assistant <onboarding@resend.dev>', 'FAIL: expected the default Resend sender when RESEND_FROM is unset');
 });
 
-test('sendOtpEmail - a non-2xx Resend response throws with the response body included', async (t) => {
+test('sendOtpEmail - a non-2xx Resend response throws a sanitized provider status', async (t) => {
   process.env.RESEND_API_KEY = 'test-resend-key';
   t.mock.method(globalThis, 'fetch', async () => new Response('{"message":"invalid API key"}', { status: 401, statusText: 'Unauthorized' }));
 
@@ -112,7 +112,7 @@ test('sendOtpEmail - a non-2xx Resend response throws with the response body inc
     () => emailService.sendOtpEmail('person@example.com', '123456'),
     (err) => {
       assert.match(err.message, /401/);
-      assert.match(err.message, /invalid API key/);
+      assert.doesNotMatch(err.message, /invalid API key/);
       return true;
     }
   );
@@ -172,4 +172,30 @@ test('isConfigured / sendgridConfigured / resendConfigured / smtpConfigured refl
   assert.strictEqual(emailService.sendgridConfigured(), false, 'FAIL: SendGrid needs SENDGRID_FROM too, not just the key');
   process.env.SENDGRID_FROM = 'me@gmail.com';
   assert.strictEqual(emailService.sendgridConfigured(), true);
+});
+
+test('falls back to Resend after SendGrid rejects credentials, with the same code', async (t) => {
+  process.env.SENDGRID_API_KEY = 'revoked';
+  process.env.SENDGRID_FROM = 'sender@example.com';
+  process.env.RESEND_API_KEY = 'working';
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(url);
+    if (url.includes('sendgrid')) return new Response('{}', { status: 401 });
+    assert.match(JSON.parse(init.body).text, /987654/);
+    return new Response('{}', { status: 200 });
+  });
+  await require('../src/services/emailService').sendOtpEmail('person@example.com', '987654');
+  assert.deepStrictEqual(calls, ['https://api.sendgrid.com/v3/mail/send', 'https://api.resend.com/emails']);
+});
+test('production without providers never logs or accepts an OTP', async (t) => {
+  const old = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  const logger = t.mock.method(console, 'log', () => {});
+  try {
+    await assert.rejects(() => require('../src/services/emailService').sendOtpEmail('person@example.com', '987654'), /no configured provider/);
+    assert.equal(logger.mock.callCount(), 0);
+  } finally {
+    if (old === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = old;
+  }
 });

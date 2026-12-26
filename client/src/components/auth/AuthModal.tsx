@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, ShieldCheck, AlertCircle, ArrowLeft, Coffee } from 'lucide-react';
+import { Mail, ShieldCheck, AlertCircle, ArrowLeft, Coffee, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getOAuthUrl } from '../../lib/api';
 import { GoogleIcon, GithubIcon } from '../icons/BrandIcons';
@@ -33,13 +33,8 @@ interface AuthModalProps {
   // between the two via the toggle link at the bottom of step one - it
   // only changes what's on screen, never what request gets sent.
   initialMode?: AuthMode;
-  // When true: no "Continue as guest" escape hatch, and Escape/outside-click
-  // no longer close the modal - used when a guest has hit the free-question
-  // limit (see GuestLimitGate.tsx) and signing in is no longer optional for
-  // that session. Purely a UI presentation choice - the actual enforcement
-  // lives server-side (guestQueryLimit.js keeps blocking with a 403
-  // regardless of what the client does), so this never needs to be treated
-  // as a security boundary on its own.
+  // Changes the copy after guest quota is exhausted. The dialog remains
+  // dismissible; the server still enforces the quota.
   forced?: boolean;
 }
 
@@ -114,6 +109,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
   // attempt would be confusing, not convenient.
   useEffect(() => {
     if (open) {
+      clearAuthError();
       setMode(initialMode);
       setStep('email');
       setDigits(Array(CODE_LENGTH).fill(''));
@@ -197,16 +193,10 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
     clearAuthError();
   };
 
-  // When forced, swallow the interactions Radix's Dialog would otherwise
-  // use to close itself - the only way out is actually signing in.
-  const preventIfForced = (e: { preventDefault: () => void }) => {
-    if (forced) e.preventDefault();
-  };
-
   const copy = MODE_COPY[mode];
 
   return (
-    <Dialog.Root open={open} onOpenChange={forced ? undefined : onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
@@ -216,32 +206,31 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
-                className="signal-theme fixed inset-0 z-[100] bg-overlay"
+                className="signal-theme fixed inset-0 z-[100] bg-overlay backdrop-blur-sm"
               />
             </Dialog.Overlay>
             <Dialog.Content
               asChild
               aria-describedby={undefined}
-              onEscapeKeyDown={preventIfForced}
-              onPointerDownOutside={preventIfForced}
-              onInteractOutside={preventIfForced}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.96, y: -8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: -8 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="signal-theme font-signal-body fixed left-1/2 top-[16vh] z-[101] w-[92vw] max-w-sm -translate-x-1/2 rounded-2xl p-6"
+                className="signal-theme font-signal-body fixed left-1/2 top-1/2 z-[101] max-h-[90svh] w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[28px] p-7 sm:p-8"
                 style={{ background: 'var(--surface)', border: '1px solid var(--border-color)', boxShadow: 'var(--shadow-xl)' }}
               >
+                <Dialog.Close asChild><button type="button" aria-label="Close sign-in" className="absolute right-4 top-4 flex size-8 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-background hover:text-ink"><X size={18} /></button></Dialog.Close>
+                <div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><ShieldCheck size={23} /></div>
                 {step === 'email' ? (
                   <>
-                    <Dialog.Title className="font-signal-display text-2xl italic text-ink">
-                      {forced ? "You're out of free questions" : copy.title}
+                    <Dialog.Title className="text-2xl font-semibold tracking-tight text-ink">
+                      {forced ? "Continue with your account" : copy.title}
                     </Dialog.Title>
-                    <p className="mt-1.5 text-[13px] text-ink-muted">
+                    <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                       {forced
-                        ? "Guest mode is limited to a couple of questions. Enter your email and we'll send you a one-time code - your guest history stays right where it is."
+                        ? "You've reached the guest question limit. Sign in to ask more questions or close this dialog to keep browsing your existing chat."
                         : copy.subtitle}
                     </p>
 
@@ -282,6 +271,8 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                         <Mail size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
                         <input
                           type="email"
+                          aria-label="Email address"
+                          autoComplete="email"
                           autoFocus
                           required
                           value={email}
@@ -295,7 +286,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
 
                       {authError && (
                         <div
-                          className="flex items-start gap-2 rounded-lg px-3 py-2 text-[12px] text-highlight"
+                          role="alert" className="flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm text-highlight"
                           style={{ background: 'color-mix(in srgb, var(--highlight) 8%, transparent)' }}
                         >
                           <AlertCircle size={13} className="mt-0.5 shrink-0" />
@@ -327,13 +318,13 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                       </button>
                     </p>
 
-                    {!forced && (
+                    {(
                       <button
                         type="button"
                         onClick={() => onOpenChange(false)}
                         className="mt-3 w-full cursor-pointer text-center text-[12px] text-ink-muted hover:text-ink"
                       >
-                        Continue as guest
+                        {forced ? 'Back to workspace' : 'Continue as guest'}
                       </button>
                     )}
                   </>
@@ -348,7 +339,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                       Change email
                     </button>
 
-                    <Dialog.Title className="font-signal-display text-2xl italic text-ink">Enter your code</Dialog.Title>
+                    <Dialog.Title className="text-2xl font-semibold tracking-tight text-ink">Enter your code</Dialog.Title>
                     <p className="mt-1.5 text-[13px] text-ink-muted">{copy.codeSubtitle(email.trim())}</p>
 
                     <div className="mt-5 flex justify-between gap-2">
@@ -358,6 +349,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
                           ref={(el) => { digitRefs.current[i] = el; }}
                           type="text"
                           inputMode="numeric"
+                          aria-label={`Code digit ${i + 1}`}
                           autoComplete={i === 0 ? 'one-time-code' : 'off'}
                           maxLength={1}
                           value={d}
@@ -375,7 +367,7 @@ export function AuthModal({ open, onOpenChange, initialMode = 'signin', forced =
 
                     {authError && (
                       <div
-                        className="mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[12px] text-highlight"
+                        role="alert" className="mt-3 flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm text-highlight"
                         style={{ background: 'color-mix(in srgb, var(--highlight) 8%, transparent)' }}
                       >
                         <AlertCircle size={13} className="mt-0.5 shrink-0" />
