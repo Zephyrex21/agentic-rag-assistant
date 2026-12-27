@@ -337,10 +337,10 @@ npm run eval
 For a small, explicitly authorized live evaluation, use an existing ingested matching reference document. No upload or judge-model calls are performed by the runner.
 
 ```bash
-EVAL_SERVER_URL=http://localhost:5000 EVAL_DOCUMENT_ID=your-document-id npm run eval -- --live
+EVAL_SERVER_URL=http://localhost:5000 EVAL_DOCUMENT_ID=your-document-id EVAL_GUEST_ID=your-stable-uuid npm run eval -- --live
 ```
 
-Default live mode asks two cases (one factual and one abstention). Select case IDs using `EVAL_CASE_IDS`; guests are limited to two, authenticated evaluation accounts can explicitly select up to ten with `EVAL_LIMIT` and `EVAL_SESSION_TOKEN`. The runner stops at the first request failure; use your authorized account and respect the service limits. Never commit credentials or production answer captures.
+Default live mode asks two cases (one factual and one abstention). Select case IDs using `EVAL_CASE_IDS`; guests require an explicitly persisted UUID in `EVAL_GUEST_ID` and are limited to two, authenticated evaluation accounts can explicitly select up to ten with `EVAL_LIMIT` and `EVAL_SESSION_TOKEN`. The runner stops at the first request failure; use your authorized account and respect the service limits. Never commit credentials or private production answer captures.
 
 - **Retrieval coverage:** expected facts found among retrieved passages.
 - **Cited evidence coverage:** expected facts found in passages the answer actually references, separately from answer coverage and citation validity.
