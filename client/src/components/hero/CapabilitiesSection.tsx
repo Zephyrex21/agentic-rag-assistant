@@ -8,7 +8,7 @@ const traceStages = [
   { label: 'Verify', icon: ShieldCheck, title: 'Evidence verification', detail: 'A background check assesses source support. If it flags an issue, a suggested correction can be reviewed without replacing the original automatically.', facts: [{ label: 'Example verdict', value: 'Supported' }, { label: 'Revision', value: 'Not needed' }] },
 ];
 
-const cardClass = 'capability-card min-w-0 flex flex-col rounded-[22px] border border-border p-5 sm:p-7';
+const cardClass = 'capability-card min-w-0 h-full flex flex-col rounded-[22px] border border-border p-5 sm:p-7';
 const iconClass = 'grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface-raised text-accent';
 const panelClass = 'mt-6 rounded-xl border border-border bg-background p-3 sm:p-4';
 
@@ -16,7 +16,7 @@ function TracePreview() {
   const [active, setActive] = useState(0);
   const stage = traceStages[active];
   return (
-    <article className={cardClass + ' lg:col-span-2 xl:row-span-2'}>
+    <article className={cardClass + ' lg:col-span-2 lg:row-span-2'}>
       <div className="flex items-center gap-3">
         <span className={iconClass}><Workflow size={21} aria-hidden="true"/></span>
         <div><h3 className="text-xl font-semibold tracking-tight sm:text-2xl">Full pipeline observability</h3>
