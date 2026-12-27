@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { setSessionToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { AuthModal } from './auth/AuthModal';
+const AuthModal = lazy(() => import('./auth/AuthModal').then(m => ({ default: m.AuthModal })));
 
 /**
  * Renders nothing in the common case - only does anything on the one
@@ -18,6 +18,7 @@ import { AuthModal } from './auth/AuthModal';
  */
 export function OAuthCallbackHandler() {
   const [open, setOpen] = useState(false);
+  const [initialized, setInitialized] = useState(false);
   const { setAuthError } = useAuth();
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function OAuthCallbackHandler() {
       window.location.reload();
     } else if (error) {
       setAuthError(error);
+      setInitialized(true);
       setOpen(true);
     }
     // Deliberately runs once on mount only - re-reading location.hash on
@@ -51,5 +53,5 @@ export function OAuthCallbackHandler() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <AuthModal open={open} onOpenChange={setOpen} preserveAuthErrorOnOpen />;
+  return initialized ? <Suspense fallback={null}><AuthModal open={open} onOpenChange={setOpen} preserveAuthErrorOnOpen /></Suspense> : null;
 }
