@@ -100,3 +100,57 @@ test('real Mermaid rendering, invalid diagram fallback and citation disclosure',
   await page.getByRole('button',{name:'Close source'}).click();
   expect(requests.every(r=>r.method==='GET')).toBe(true);
 });
+
+test('all capability details open with unique examples, keyboard focus and zero AI traffic',async({page})=>{
+  const requests=await mockApi(page);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  const names=['Agentic orchestration','Multi-stage retrieval','Full pipeline observability','Cross-document intelligence','Evidence & self-verification','Intelligent efficiency'];
+  const examples=['Agent plans a search','Reciprocal Rank Fusion','Query planning','120 + 80 = 200 units','Claim matches passage','Scoped cache lookup'];
+  const showcase=page.getByRole('region',{name:/More than a RAG chatbot/});
+  for(let i=0;i<names.length;i++){
+    const trigger=showcase.getByRole('button',{name:'Explore '+names[i],exact:true});
+    await trigger.click();
+    const dialog=page.getByRole('dialog',{name:names[i],exact:true});
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(examples[i],{exact:true})).toBeVisible();
+    await expect(dialog.getByRole('list').first().getByRole('listitem')).toHaveCount(4);
+    await expect(dialog.getByRole('button',{name:'Close feature details'})).toBeFocused();
+    expect(await page.evaluate(()=>document.body.style.overflow)).toBe('hidden');
+    await noOverflow(page);
+    if(i===0) await checkStructuralA11y(page);
+    if(i===1) await page.mouse.click(4,4);
+    else if(i%2===0) await page.keyboard.press('Escape');
+    else await dialog.getByRole('button',{name:'Close feature details'}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(()=>document.body.style.overflow)).not.toBe('hidden');
+  }
+  expect(requests.filter(r=>r.method!=='GET'||['/api/documents','/api/folders','/api/conversations'].includes(r.path))).toHaveLength(0);
+  const nav=page.locator('.home-sticky-nav');
+  await expect(nav).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await page.getByRole('button',{name:'Switch to dark mode'}).click();
+  await expect(nav).toHaveCSS('background-color','rgb(18, 24, 36)');
+  await showcase.getByRole('button',{name:'Explore Multi-stage retrieval'}).click();
+  await expect(page.getByRole('dialog',{name:'Multi-stage retrieval'})).toHaveCSS('background-color','rgb(18, 24, 36)');
+  await page.keyboard.press('Escape');
+});
+test('mobile detail dialog is scrollable with a visible close control and reduced motion',async({page})=>{
+  await mockApi(page);
+  await page.setViewportSize({width:320,height:640});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/');
+  const trigger=page.getByRole('button',{name:'Explore Full pipeline observability'});
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Full pipeline observability'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS('animation-name','none');
+  expect(await dialog.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await dialog.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const close=dialog.getByRole('button',{name:'Close feature details'});
+  await expect(close).toBeInViewport();
+  await noOverflow(page);
+  await close.click();
+  await expect(trigger).toBeFocused();
+});
