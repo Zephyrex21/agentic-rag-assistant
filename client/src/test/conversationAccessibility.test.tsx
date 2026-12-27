@@ -8,7 +8,7 @@ vi.mock('../context/ConversationsContext', () => ({useConversations: () => ({
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it('keeps chat selection and destructive controls separate and keyboard reachable', async () => {
   render(<ConversationsPanel />);
-  const select = screen.getByRole('button',{name:'Demo conversation',exact:true});
+  const select = screen.getByRole('button',{name:/^Demo conversation$/});
   const remove = screen.getByRole('button',{name:'Delete conversation Demo conversation'});
   expect(select).toHaveAttribute('aria-current','true');
   expect(select.contains(remove)).toBe(false);
