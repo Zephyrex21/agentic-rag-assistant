@@ -71,7 +71,7 @@ export function EmptyState() {
         </span>
       </motion.div>
       <motion.div variants={item}>
-        <h2 className="text-[32px] font-semibold tracking-tight leading-tight text-ink">Your document workspace</h2>
+        <h1 className="text-[32px] font-semibold tracking-tight leading-tight text-ink">Your document workspace</h1>
         <p className="mt-2.5 max-w-xs text-sm leading-relaxed text-ink-muted">
           Start a conversation to explore the available documents. Sign in to upload your own files and keep your workspace private.
         </p>
