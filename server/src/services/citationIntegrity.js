@@ -43,6 +43,47 @@ function extractCitedSourceNumbers(answerText) {
   return cited;
 }
 
+// Deliberately narrow numeric check: compare complete, direct subject/value
+// statements (e.g. "The refund period is 30 days.") against the cited
+// passages only. Do not infer arithmetic, conversions, inequalities or
+// paraphrases; those remain the model verifier's responsibility.
+const DIRECT_QUANTITY = /^(?:the )?([a-z][a-z -]{2,70}?) (?:is|was|are|were) (\d+(?:\.\d+)?) (%|percent|days?|hours?|minutes?|seconds?|weeks?|months?|years?)$/i;
+
+function quantities(text) {
+  return String(text ?? '').replace(/(\d)%/g, '$1 %')
+    .split(/(?<!\d)\.(?=\s|$)|(?<=\d)\.(?=\s|$)|[!?\n]/)
+    .map(sentence => sentence.trim().replace(/^[-*]\s+/, '').replace(/\s+/g, ' '))
+    .map(sentence => DIRECT_QUANTITY.exec(sentence))
+    .filter(Boolean)
+    .map(([, subject, value, unit]) => ({
+      subject: subject.toLowerCase(),
+      value: Number(value),
+      unit: /^(%|percent)$/i.test(unit) ? '%' : unit.toLowerCase().replace(/s$/, ''),
+    }));
+}
+
+function inspectDirectQuantities(answer, sources) {
+  // Only check a complete claim immediately followed by its citation group.
+  // Multiple/ambiguous values for the same attribute are not a contradiction.
+  const groups = new RegExp(CITATION_GROUP_RE.source, 'gi');
+  let start = 0;
+  for (const match of String(answer ?? '').matchAll(groups)) {
+    const claimText = answer.slice(start, match.index).trim().replace(/^[.!?]\s*/, '');
+    start = match.index + match[0].length;
+    const lastSentence = claimText.split(/\.(?=\s|$)|[!?\n]/).at(-1);
+    const claims = quantities(lastSentence);
+    const numbers = expandCitationGroup(match[0]);
+    const evidence = numbers.flatMap(n => quantities(sources[n - 1]?.fullText ?? sources[n - 1]?.text));
+    for (const claim of claims) {
+      const values = new Set(evidence.filter(e => e.subject === claim.subject && e.unit === claim.unit).map(e => e.value));
+      if (values.size === 1 && !values.has(claim.value)) {
+        return 'A directly stated numeric claim conflicts with its cited passage. Check the value and citation.';
+      }
+    }
+  }
+  return null;
+}
+
 // Structural coverage is a necessary condition, not proof that a claim
 // is supported by a passage. Use the same parser as the answer renderer's
 // server-side citation flags, so verification and cache share its contract.
@@ -55,7 +96,7 @@ function inspectCitations(answer, sources) {
       .some(([, first, last]) => Number(last) < Number(first) || Number(last) - Number(first) >= MAX_CITATION_RANGE));
   const issue = invalid.length
     ? 'The answer references unavailable citation numbers: ' + invalid.join(', ') + '. Cite only supplied sources.'
-    : malformedRange ? 'The answer contains a malformed citation range. Use explicit valid source numbers.' : null;
+    : malformedRange ? 'The answer contains a malformed citation range. Use explicit valid source numbers.' : inspectDirectQuantities(answer, Array.isArray(sources) ? sources : []);
   return { cited, invalid, valid: cited.length > 0 && !issue, issue };
 }
 

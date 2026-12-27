@@ -211,10 +211,10 @@ router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.rese
           guestQueriesRemaining: req.guestQueriesRemaining ?? null,
         });
       } else if (event.type === 'verified') {
-        // Background verification passed - update the already-persisted
+        // Background verification completed - update the already-persisted
         // message's verified flag/trace. The visible content never changes.
         if (assistantMessage) {
-          await conversationStore.updateMessage(assistantMessage.id, { verified: true, pipelineTrace: event.trace ?? null });
+          await conversationStore.updateMessage(assistantMessage.id, { verified: event.verified === true, pipelineTrace: event.trace ?? null });
         }
         writeSseEvent(res, 'verified', {
           messageId: assistantMessage?.id,
