@@ -50,4 +50,14 @@ async function remove(folderId, options = {}) {
   return true;
 }
 
-module.exports = { create, list, remove };
+// A folder assignment must be scoped to the same owner as the document.
+async function get(folderId, { userId }) {
+  const supabase = getSupabase();
+  let query = supabase.from(TABLE).select('*').eq('id', folderId);
+  query = userId === null ? query.is('user_id', null) : query.eq('user_id', userId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw new Error(`folderStore.get failed: ${error.message}`);
+  return fromDb(data);
+}
+
+module.exports = { create, list, remove, get };

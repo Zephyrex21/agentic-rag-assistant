@@ -1,7 +1,9 @@
+const { guardInput } = require('../services/guardrails');
 const express = require('express');
 const { randomUUID } = require('crypto');
 
 const rag = require('../services/rag');
+const { validateQueryInput } = require('../middleware/requestSecurity');
 const { queryAdmission } = require('../middleware/queryAdmission');
 const { enforceGuestQueryLimit } = require('../middleware/guestQueryLimit');
 const { describeError } = require('../utils/userFacingError');
@@ -19,15 +21,11 @@ function writeSseEvent(res, event, data) {
 // POST /api/query - stateless, single-turn Q&A (no conversation memory).
 // Streams via SSE. For multi-turn conversations, use
 // POST /api/conversations/:id/messages instead.
-router.post('/', queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
+router.post('/', validateQueryInput, guardInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
 
-  if (!question || typeof question !== 'string' || !question.trim()) {
-    return errorResponse(res, 400, 'MISSING_QUESTION', 'Request body must include a non-empty "question" string.');
-  }
-
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Cache-Control', 'private, no-store, no-transform');
   res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Connection', 'keep-alive');
   // Without this, Node can buffer small/infrequent writes (Nagle's algorithm)

@@ -1,3 +1,4 @@
+const { guardInput, outputViolation, REFUSAL } = require('../services/guardrails');
 const { createHash } = require('crypto');
 const express = require('express');
 
@@ -5,6 +6,7 @@ const conversationStore = require('../db/conversationStore');
 const rag = require('../services/rag');
 const { parseIntEnv } = require('../utils/envConfig');
 const { routeError, describeError } = require('../utils/userFacingError');
+const { validateQueryInput } = require('../middleware/requestSecurity');
 const { queryAdmission } = require('../middleware/queryAdmission');
 const { enforceGuestQueryLimit } = require('../middleware/guestQueryLimit');
 
@@ -104,14 +106,10 @@ router.get('/:id', async (req, res) => {
 // question, unknown conversation) still happen as plain JSON responses
 // BEFORE we commit to streaming - only once we're actually generating does
 // the response switch into SSE mode.
-router.post('/:id/messages', queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
+router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
   const conversationId = req.params.id;
   const userId = ownerId(req);
-
-  if (!question || typeof question !== 'string' || !question.trim()) {
-    return errorResponse(res, 400, 'MISSING_QUESTION', 'Request body must include a non-empty "question" string.');
-  }
 
   let conversation;
   try {
@@ -128,7 +126,7 @@ router.post('/:id/messages', queryAdmission.reserve, enforceGuestQueryLimit, que
   // From here on, the response is SSE - errors get sent as an `error` event
   // instead of an HTTP error status, since headers are already committed.
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Cache-Control', 'private, no-store, no-transform');
   res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Connection', 'keep-alive');
   // Without this, Node can buffer small/infrequent writes (Nagle's algorithm)
@@ -252,6 +250,8 @@ router.patch('/:id/messages/:messageId/revision', async (req, res) => {
   if (!content || typeof content !== 'string' || !content.trim()) {
     return errorResponse(res, 400, 'MISSING_CONTENT', 'Request body must include a non-empty "content" string.');
   }
+
+  if (outputViolation(content)) return errorResponse(res, 400, 'CONTENT_NOT_ALLOWED', REFUSAL);
 
   try {
     const conversation = await conversationStore.getConversation(req.params.id, ownership(req));

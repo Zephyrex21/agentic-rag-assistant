@@ -11,6 +11,9 @@ const calls = [];
 let behavior, available = true;
 const client = provider => ({chat:{completions:{create: async options => {
   calls.push(provider + ':' + options.model);
+  assert.equal(options.messages[0].role, 'system');
+  assert.match(options.messages[0].content, /Never reveal/);
+  assert.equal(options.messages[1].role, 'user');
   return behavior(provider, options.model);
 }}}});
 inject('groqClient', {getClient:()=>client('groq')});
@@ -55,3 +58,4 @@ test('NVIDIA reasoning tokens are not streamed to the user', async()=>{
   behavior=(provider)=>{if(provider==='groq')throw new Error('network timeout');return (async function*(){yield {choices:[{delta:{reasoning_content:'hidden reasoning'}}]};yield chunk('grounded answer');})();};
   assert.equal(await collect(),'grounded answer');
 });
+

@@ -1,3 +1,4 @@
+const { utilityMessages, outputViolation, inputViolation } = require('./guardrails');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
 const { parseIntEnv } = require('../utils/envConfig');
@@ -81,12 +82,12 @@ async function expandQuery(question, count = EXPANSION_COUNT) {
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: buildExpansionPrompt(question, count) }],
+        messages: utilityMessages(buildExpansionPrompt(question, count)),
         temperature: 0.5, // some lexical variety is the whole point here, unlike rewrite/rerank's determinism
         max_completion_tokens: 250,
       })
     );
-    return parseExpansionResponse(response.choices?.[0]?.message?.content, count);
+    return parseExpansionResponse(response.choices?.[0]?.message?.content, count).filter(q => !outputViolation(q) && !inputViolation(q));
   } catch (err) {
     console.warn('[queryExpansion] expansion failed, continuing with the original query only:', err.message);
     return [];

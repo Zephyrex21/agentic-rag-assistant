@@ -1,3 +1,4 @@
+const { SYSTEM_POLICY } = require('./guardrails');
 const { isCrossDocument } = require('./evidenceCoverage');
 const { analysisHint, prioritizeAnalysis } = require('./documentAnalysis');
 const { calculationContext } = require('./calculator');
@@ -145,7 +146,7 @@ async function generateAnswer(question, chunks, history = [], revision = null, c
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: 'system', content: SYSTEM_POLICY }, { role: 'user', content: prompt }],
         temperature: 0.2, // low temperature - we want grounded, consistent answers, not creative ones
         max_completion_tokens: OUTPUT_BUDGET,
       })
@@ -160,7 +161,7 @@ async function generateAnswer(question, chunks, history = [], revision = null, c
     ? async () => {
         const response = await nvidia.chat.completions.create({
           model: NVIDIA_FALLBACK_MODEL,
-          messages: [{ role: 'user', content: prompt }],
+          messages: [{ role: 'system', content: SYSTEM_POLICY }, { role: 'user', content: prompt }],
           temperature: 0.2,
           max_tokens: OUTPUT_BUDGET,
         });
@@ -191,7 +192,7 @@ async function generateAnswer(question, chunks, history = [], revision = null, c
  */
 async function* generateAnswerStream(question, chunks, history = [], revision = null, calculations = []) {
   const prompt = buildPrompt(question, chunks, history, revision, calculations);
-  const messages = [{ role: 'user', content: prompt }];
+  const messages = [{ role: 'system', content: SYSTEM_POLICY }, { role: 'user', content: prompt }];
 
   // Ordered list of attempts: primary model, cross-family model fallback
   // (both Groq), then NVIDIA as the last resort if Groq itself is down -
@@ -284,6 +285,6 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
 }
 
 function fitAnswerContext(question, chunks, history, revision = null, calculations = []) {
-  return fitEvidence({chunks: prioritizeAnalysis(chunks, question), history, build: (selected, turns) => buildPrompt(question, selected, turns, revision, calculations)});
+  return fitEvidence({chunks: prioritizeAnalysis(chunks, question), history, build: (selected, turns) => SYSTEM_POLICY + buildPrompt(question, selected, turns, revision, calculations)});
 }
 module.exports = { generateAnswer, generateAnswerStream, buildPrompt, formatHint, fitAnswerContext, MODEL };

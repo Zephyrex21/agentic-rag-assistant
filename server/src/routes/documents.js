@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { randomUUID } = require('crypto');
 
 const documentStore = require('../db/documentStore');
+const folderStore = require('../db/folderStore');
 const chunkStore = require('../db/chunkStore');
 const { isSupportedFile } = require('../services/textExtraction');
 const { deleteByDocumentId } = require('../services/pinecone');
@@ -33,7 +34,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB cap
+  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 5, parts: 7, fieldSize: 1024 }, // 20MB cap
   fileFilter: (req, file, cb) => {
     if (!isSupportedFile(file.originalname)) {
       return cb(new Error('UNSUPPORTED_TYPE'));
@@ -53,6 +54,10 @@ function errorResponse(res, status, code, message, extra) {
 // middleware/userAuth.js for how req.user gets set (or stays null).
 function ownerId(req) {
   return req.user?.id ?? null;
+}
+
+function validFolderId(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 }
 
 // POST /api/documents/upload
@@ -77,6 +82,15 @@ router.post('/upload', (req, res) => {
     // blip, table missing, etc.) - wrapped so a DB error becomes a clean 500 response
     // instead of an unhandled rejection that takes the whole server down.
     try {
+      const folderId = req.body.folderId === undefined || req.body.folderId === '' ? null : req.body.folderId;
+      if (folderId !== null && !validFolderId(folderId)) {
+        fs.unlink(req.file.path, () => {});
+        return errorResponse(res, 400, 'INVALID_FOLDER', 'Select a valid folder.');
+      }
+      if (folderId !== null && !(await folderStore.get(folderId, { userId }))) {
+        fs.unlink(req.file.path, () => {});
+        return errorResponse(res, 404, 'FOLDER_NOT_FOUND', 'No folder with that ID.');
+      }
       const contentHash = crypto.createHash('sha256').update(fs.readFileSync(req.file.path)).digest('hex');
 
       // Duplicate detection is best-effort and fails OPEN, not closed: if
@@ -123,7 +137,7 @@ router.post('/upload', (req, res) => {
         error: null,
         // Optional - multer puts non-file form fields on req.body. Empty
         // string/undefined both mean "no folder", not a literal folder id.
-        folderId: req.body.folderId || null,
+        folderId,
         contentHash,
         userId,
       };
@@ -252,8 +266,14 @@ router.patch('/:id/folder', async (req, res) => {
     const doc = await documentStore.get(req.params.id, { userId });
     if (!doc) return errorResponse(res, 404, 'DOCUMENT_NOT_FOUND', 'No document with that ID.');
 
-    const folderId = req.body.folderId ?? null;
+    if (!req.body || !Object.hasOwn(req.body, 'folderId')) {
+      return errorResponse(res, 400, 'INVALID_FOLDER', 'Provide a folder ID or null.');
+    }
+    const folderId = req.body.folderId;
+    if (folderId !== null && !validFolderId(folderId)) return errorResponse(res, 400, 'INVALID_FOLDER', 'Select a valid folder.');
+    if (folderId !== null && !(await folderStore.get(folderId, { userId }))) return errorResponse(res, 404, 'FOLDER_NOT_FOUND', 'No folder with that ID.');
     const updated = await documentStore.moveToFolder(req.params.id, folderId, { userId });
+    if (!updated) return errorResponse(res, 404, 'DOCUMENT_NOT_FOUND', 'No document with that ID.');
     res.json({ id: updated.id, folderId: updated.folderId ?? null });
   } catch (err) {
     console.error('[documents] move to folder failed:', err.message);
