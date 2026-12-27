@@ -14,7 +14,7 @@
           var stored = localStorage.getItem('rag-assistant-theme');
           var theme = stored === 'light' || stored === 'dark'
             ? stored
-            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            : 'light';
           if (theme === 'dark') document.documentElement.classList.add('dark');
         } catch (e) {
           /* localStorage unavailable - default to light, no crash */
