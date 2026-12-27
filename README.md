@@ -125,7 +125,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: optional
 - Self-verification runs as a background check, never a blocking one — the first answer is shown as final immediately, and a check afterward either silently confirms it or offers a corrected version as a dismissible suggestion (never an automatic rewrite of something already on screen). In agentic mode, a failed check also triggers one small follow-up search guided by the specific critique, not just a reworded retry
 - Generation prompt tuned for per-claim citation density and cross-source synthesis, not just source-by-source restatement
 - Streaming responses via Server-Sent Events — answers appear token-by-token
-- Cross-family model fallback (generation/utility calls automatically retry on a different model family if the primary is decommissioned - see `modelFallback.js`), plus a separate provider-level fallback (Mistral) if Groq itself is unreachable, not just a single model. Agentic planning failures fall back to the deterministic fixed pipeline automatically, transparent to the person asking
+- Cross-family model fallback (generation/utility calls automatically retry on a different model family if the primary is decommissioned - see `modelFallback.js`), plus a separate provider-level fallback (NVIDIA) if Groq itself is unreachable, not just a single model. Agentic planning failures fall back to the deterministic fixed pipeline automatically, transparent to the person asking
 - **Semantic answer cache** — before running the pipeline at all, checks whether a semantically equivalent question was already asked (and already verified) within the same owner + document scope; a hit skips rewriting, expansion, retrieval, reranking, generation, *and* verification entirely, at the cost of one embedding call + one Pinecone query per question either way. Cache vectors live in their own Pinecone namespace, fully isolated from document chunks. A same-structure-different-entity pair ("accuracy of E5" vs. "accuracy of E6") is rejected even at high embedding similarity by a separate, zero-cost distinguishing-token check, not similarity score alone - see `answerCache.js`. A hit shows up in the Pipeline Trace inspector like any other stage, not hidden
 - A quota-conscious evaluation harness (`npm run eval`) validates the 45-case fictional reference corpus offline and optionally measures retrieval, cited evidence, answer coverage and abstention signals against the running API; it makes no additional judge-model calls
 - **Pipeline observability** — every answer carries a stage-by-stage trace built from data the pipeline already produces, at no extra API cost. Fixed-pipeline traces show rewrite → expansion → retrieval → dedup → rerank → generation → verification; agentic traces show the planner's actual tool calls (which queries it chose, how many passages each found) in place of the fixed sequence. Inspectable per-message in the UI (see below), not just in server logs
@@ -168,7 +168,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: optional
 | Backend | Node.js, Express |
 | Frontend | React, Vite, TypeScript, Tailwind CSS, Framer Motion, `react-markdown` + `remark-gfm`, Mermaid (lazy-loaded, diagrams only) |
 | Testing | Vitest + React Testing Library (frontend), standalone Node scripts (backend) |
-| LLM | Groq (generation + reranking/rewriting/verification), Mistral AI (optional provider-level fallback) |
+| LLM | Groq (generation + reranking/rewriting/verification), NVIDIA NIM (optional provider-level fallback) |
 | Embeddings | Jina AI (`jina-embeddings-v3`) |
 | Vector store | Pinecone |
 | Database | Supabase (Postgres) — documents, conversations, messages, full-text search index |
@@ -239,7 +239,10 @@ All configuration lives in `server/.env` (see `.env.example` for the full list w
 |---|---|
 | `GROQ_API_KEY` | Single shared key for generation/reranking/rewriting/verification — Groq rate-limits per organization, not per key, so there's no benefit to splitting this |
 | `JINA_API_KEY` | Embeddings key — kept on a separate provider from Groq since Groq doesn't have a reliably documented embeddings API |
-| `MISTRAL_API_KEY` | Optional provider-level fallback if Groq is entirely unreachable — unset simply skips this, no code changes needed |
+| `NVIDIA_API_KEY` | Optional NVIDIA developer key for private testing; public production requires appropriate licensing |
+| `NVIDIA_FALLBACK_ENABLED` | Explicit opt-in, defaults to false |
+| `NVIDIA_FALLBACK_MODEL` | Defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` |
+| `NVIDIA_FALLBACK_LICENSED` | Set true only if licensed for public production; otherwise production remains Groq-only |
 | `ENABLE_HYBRID_SEARCH`, `ENABLE_RERANKING`, `ENABLE_QUERY_REWRITE`, `ENABLE_QUERY_EXPANSION`, `ENABLE_DEDUPLICATION`, `ENABLE_ADAPTIVE_TOPK`, `ENABLE_SELF_VERIFICATION`, `ENABLE_PIPELINE_TRACE` | Toggle any pipeline stage independently, no code changes needed |
 | `ENABLE_AGENTIC_MODE` | Use the tool-calling planner instead of the fixed pipeline (default `true`). Falls back to the fixed pipeline automatically for a request if planning itself fails |
 | `AGENTIC_MAX_STEPS` | Max planner rounds and total requested tool calls per question (default `3`) |
@@ -419,7 +422,7 @@ A few things worth knowing about the trust model here, beyond CORS/access-key ab
 ## Roadmap
 
 - Wider agent tool set — a document-comparison tool that explicitly diffs two sources instead of relying on the generation prompt to synthesize across separately-retrieved chunks
-- Validate the existing independent Mistral fallback with a configured, quota-approved model; do not rotate keys to bypass provider limits.
+- Validate the optional NVIDIA fallback privately with a configured, quota-approved model; do not rotate keys to bypass provider limits.
 - Frontend pagination UI (infinite scroll or a "load more" control) for the documents and conversations lists, now that the API supports it (see Known Limitations)
 - Persistent usage/cost tracking (a real table + retention policy) instead of the current in-memory-only `GET /api/usage`, if cross-restart history ever becomes worth the added complexity
 - Broader structured-logging coverage, if the current scoped rollout (top-level error handler + new services) proves valuable enough to justify migrating the rest of the codebase's `console.*` calls
