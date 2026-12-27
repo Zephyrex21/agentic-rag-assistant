@@ -33,10 +33,18 @@ test('desktop landing, theme persistence and scoped workspace requests',async({p
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'From documents to decisions.'})).toBeVisible();
+  const showcase=page.getByRole('region',{name:/More than a RAG chatbot/});
+  await expect(showcase.getByRole('heading',{name:'Full pipeline observability'})).toBeVisible();
+  await showcase.getByRole('button',{name:'Retrieve',exact:true}).click();
+  await expect(showcase.getByText('Fused candidates',{exact:true})).toBeVisible();
+  await noOverflow(page);
   await checkStructuralA11y(page);
   expect(requests.filter(r=>['/api/documents','/api/folders','/api/conversations'].includes(r.path))).toHaveLength(0);
   await page.getByRole('button',{name:'Switch to dark mode'}).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await showcase.getByRole('button',{name:'Verify',exact:true}).click();
+  await expect(showcase.getByText('Example verdict',{exact:true})).toBeVisible();
+  await noOverflow(page);
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('button',{name:'Switch to light mode'}).click();
@@ -54,6 +62,9 @@ for(const width of [320,390])test(`mobile ${width}px: no overflow and keyboard d
   await page.setViewportSize({width,height:844});
   await page.goto('/');
   await expect(page.getByRole('button',{name:'Enter the assistant'})).toBeVisible();
+  const showcase=page.getByRole('region',{name:/More than a RAG chatbot/});
+  await showcase.getByRole('button',{name:'Generate',exact:true}).click();
+  await expect(showcase.getByText('Documents in context',{exact:true})).toBeVisible();
   await noOverflow(page);
   await page.getByRole('button',{name:'Enter the assistant'}).click();
   const menu=page.getByRole('button',{name:'Open menu'});
