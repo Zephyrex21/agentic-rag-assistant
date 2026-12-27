@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { onGuestLimitReached } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { AuthModal } from './auth/AuthModal';
+const AuthModal = lazy(() => import('./auth/AuthModal').then(m => ({ default: m.AuthModal })));
 
 /** Opens the sign-in dialog when the server enforces the guest limit. Closing it allows browsing, not additional questions. */
 export function GuestLimitGate() {
   const [open, setOpen] = useState(false);
+  const [initialized, setInitialized] = useState(false);
   const { user } = useAuth();
 
   useEffect(() => {
-    return onGuestLimitReached(() => setOpen(true));
+    return onGuestLimitReached(() => { setInitialized(true); setOpen(true); });
   }, []);
 
   // Belt-and-suspenders: if signing in ever resolves without the usual
@@ -19,5 +20,5 @@ export function GuestLimitGate() {
     if (user) setOpen(false);
   }, [user]);
 
-  return <AuthModal open={open} onOpenChange={setOpen} forced />;
+  return initialized ? <Suspense fallback={null}><AuthModal open={open} onOpenChange={setOpen} forced /></Suspense> : null;
 }
