@@ -1,3 +1,4 @@
+const { utilityMessages } = require('./guardrails');
 const { inspectCitations } = require('./citationIntegrity');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
@@ -102,12 +103,12 @@ async function verifyAnswer(question, answer, sources, options = {}) {
 
   try {
     const prompt = buildVerifyPrompt(question, answer, sources, options);
-    if (estimateTokens(prompt) > INPUT_BUDGET) return { passed: null, issue: null };
+    if (estimateTokens(JSON.stringify(utilityMessages(prompt))) > INPUT_BUDGET) return { passed: null, issue: null };
     const client = getClient();
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: prompt }],
+        messages: utilityMessages(prompt),
         temperature: 0,
         max_completion_tokens: 200,
       })

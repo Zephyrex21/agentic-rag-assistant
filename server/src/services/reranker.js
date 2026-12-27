@@ -1,3 +1,4 @@
+const { utilityMessages } = require('./guardrails');
 const { analysisIntent } = require('./documentAnalysis');
 const { isCrossDocument } = require('./evidenceCoverage');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
@@ -93,13 +94,13 @@ async function rerank(question, candidates, topK = 5) {
   if (candidates.length === 0) return [];
 
   try {
-    while (candidates.length > 1 && estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) candidates = candidates.slice(0,-1);
-    if (estimateTokens(buildRerankPrompt(question, candidates)) > INPUT_BUDGET) return unrankedFallback(candidates, topK);
+    while (candidates.length > 1 && estimateTokens(JSON.stringify(utilityMessages(buildRerankPrompt(question, candidates)))) > INPUT_BUDGET) candidates = candidates.slice(0,-1);
+    if (estimateTokens(JSON.stringify(utilityMessages(buildRerankPrompt(question, candidates)))) > INPUT_BUDGET) return unrankedFallback(candidates, topK);
     const client = getClient();
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: buildRerankPrompt(question, candidates) }],
+        messages: utilityMessages(buildRerankPrompt(question, candidates)),
         temperature: 0, // determinism matters here
         max_completion_tokens: 150, // just a JSON array of numbers
       })

@@ -1,3 +1,4 @@
+const { REFUSAL, inputViolation, outputViolation, guardAnswerStream, GuardrailBlocked } = require('./guardrails');
 const { isCrossDocument, documentCount } = require('./evidenceCoverage');
 const { analysisIntent, prioritizeAnalysis } = require('./documentAnalysis');
 const { restrictGuestScope, guestDemoIds } = require('./guestScope');
@@ -582,6 +583,7 @@ async function runBackgroundVerification({
   verifyAnswerFn = verifyAnswer,
   generateAnswerFn = generateAnswer,
 }) {
+  if (outputViolation(fullAnswer)) return null;
   traceRaw.verificationEnabled = true;
   // A broad/multi-part question's answer necessarily synthesizes across
   // many sources in reworded language - a strict per-claim verification
@@ -594,6 +596,7 @@ async function runBackgroundVerification({
   let t = Date.now();
   const check = await verifyAnswerFn(question, fullAnswer, finalSources, { isBroad });
   traceRaw.verificationMs = Date.now() - t;
+  if (outputViolation(check.issue)) return null;
   traceRaw.verificationIssue = check.issue;
 
   if (check.passed === null) return null; // verification unavailable, not verified
@@ -676,6 +679,7 @@ async function runBackgroundVerification({
   const revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision, traceRaw.calculations);
   traceRaw.revisionGenerationMs = Date.now() - t;
 
+  if (outputViolation(revisedAnswer)) return null;
   const revisedCitedNumbers = extractCitedSourceNumbers(revisedAnswer);
   const suggestedSources = buildSources(revisedChunks, listsUsed, revisedCitedNumbers);
 
@@ -711,6 +715,12 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // query.js/conversations.js for where the real one (backed by the
   // response's 'close' event) gets passed in.
   const { documentIds, history: rawHistory = [], isCancelled = () => false, userId = null } = options;
+  // Defense in depth for direct service callers, before any provider/cache access.
+  if (inputViolation(question)) {
+    yield { type: 'chunk', text: REFUSAL };
+    yield { type: 'done', answer: REFUSAL, sources: [], verified: null, wasRevised: false, trace: null };
+    return;
+  }
   const history = trimHistory(rawHistory);
   // Follow-ups depend on prior turns, so a standalone semantic hit is unsafe.
   const cacheEligible = ENABLE_ANSWER_CACHE && rawHistory.length === 0 && (userId || !guestDemoIds());
@@ -719,6 +729,11 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   if (cacheEligible && corpusSignature) {
     const cacheCheckStart = Date.now();
     const cacheHit = await answerCache.lookup({ question, userId, documentIds, corpusSignature });
+    if (cacheHit && (outputViolation(cacheHit.answer) || outputViolation(cacheHit.cachedQuestion))) {
+      yield { type: 'chunk', text: REFUSAL };
+      yield { type: 'done', answer: REFUSAL, sources: [], verified: null, wasRevised: false, trace: null };
+      return;
+    }
     if (cacheHit) {
       yield { type: 'sources', sources: cacheHit.sources };
       yield { type: 'chunk', text: cacheHit.answer };
@@ -788,9 +803,18 @@ async function* retrieveAndAnswerStream(question, options = {}) {
 
   let fullAnswer = '';
   let t = Date.now();
-  for await (const textChunk of generateAnswerStream(question, workingChunks, fitted.history, null, traceRaw.calculations)) {
-    fullAnswer += textChunk;
-    yield { type: 'chunk', text: textChunk };
+  try {
+    for await (const textChunk of guardAnswerStream(generateAnswerStream(question, workingChunks, fitted.history, null, traceRaw.calculations))) {
+      fullAnswer += textChunk;
+      yield { type: 'chunk', text: textChunk };
+    }
+  } catch (err) {
+    if (!(err instanceof GuardrailBlocked)) throw err;
+    // The done event replaces the displayed partial answer and clears sources.
+    // No unsafe completion is persisted, cached or sent for verification.
+    if (!fullAnswer) yield { type: 'chunk', text: REFUSAL };
+    yield { type: 'done', answer: REFUSAL, sources: [], verified: null, wasRevised: false, trace: null };
+    return;
   }
   traceRaw.generationMs = Date.now() - t;
   traceRaw.chunksUsedCount = workingChunks.length;

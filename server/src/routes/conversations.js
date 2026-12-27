@@ -1,3 +1,4 @@
+const { guardInput, outputViolation, REFUSAL } = require('../services/guardrails');
 const { createHash } = require('crypto');
 const express = require('express');
 
@@ -105,7 +106,7 @@ router.get('/:id', async (req, res) => {
 // question, unknown conversation) still happen as plain JSON responses
 // BEFORE we commit to streaming - only once we're actually generating does
 // the response switch into SSE mode.
-router.post('/:id/messages', validateQueryInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
+router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
   const conversationId = req.params.id;
   const userId = ownerId(req);
@@ -249,6 +250,8 @@ router.patch('/:id/messages/:messageId/revision', async (req, res) => {
   if (!content || typeof content !== 'string' || !content.trim()) {
     return errorResponse(res, 400, 'MISSING_CONTENT', 'Request body must include a non-empty "content" string.');
   }
+
+  if (outputViolation(content)) return errorResponse(res, 400, 'CONTENT_NOT_ALLOWED', REFUSAL);
 
   try {
     const conversation = await conversationStore.getConversation(req.params.id, ownership(req));

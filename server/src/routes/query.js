@@ -1,3 +1,4 @@
+const { guardInput } = require('../services/guardrails');
 const express = require('express');
 const { randomUUID } = require('crypto');
 
@@ -20,7 +21,7 @@ function writeSseEvent(res, event, data) {
 // POST /api/query - stateless, single-turn Q&A (no conversation memory).
 // Streams via SSE. For multi-turn conversations, use
 // POST /api/conversations/:id/messages instead.
-router.post('/', validateQueryInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
+router.post('/', validateQueryInput, guardInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
 
   res.setHeader('Content-Type', 'text/event-stream');

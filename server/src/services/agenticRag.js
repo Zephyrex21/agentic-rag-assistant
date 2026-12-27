@@ -1,3 +1,4 @@
+const { SYSTEM_POLICY, outputViolation, inputViolation } = require('./guardrails');
 const { isCrossDocument } = require('./evidenceCoverage');
 const { analysisIntent } = require('./documentAnalysis');
 const { estimateTokens, INPUT_BUDGET } = require('./tokenBudget');
@@ -145,7 +146,7 @@ async function callPlannerTurn(messages, maxSteps) {
  * test-agenticplanner.js.
  */
 function resolveSearchQuery(args, fallbackQuery) {
-  const hasUsableQuery = typeof args?.query === 'string' && args.query.trim().length > 0;
+  const hasUsableQuery = typeof args?.query === 'string' && args.query.trim().length > 0 && args.query.length <= 8000 && !outputViolation(args.query) && !inputViolation(args.query);
   return { query: hasUsableQuery ? args.query.trim() : fallbackQuery, usedFallback: !hasUsableQuery };
 }
 
@@ -224,12 +225,12 @@ async function executeToolCalls(toolCalls, documentIds, fallbackQuery, userId, a
         };
       }
 
-      console.warn(`[agenticRag] planner requested an unrecognized tool "${name}" - ignored.`);
+      console.warn('[agenticRag] planner requested an unrecognized tool - ignored.');
       return {
         toolCallId: toolCall.id,
-        summary: `Unknown tool "${name}" - ignored.`,
+        summary: 'Unknown tool - ignored.',
         chunks: [],
-        step: { tool: name || 'unknown', query: null, chunksFound: 0, rescueTriggered: false, durationMs: Date.now() - stepStart },
+        step: { tool: 'unknown', query: null, chunksFound: 0, rescueTriggered: false, durationMs: Date.now() - stepStart },
       };
     })
   );
@@ -262,7 +263,7 @@ async function runAgentPlanner(question, history, documentIds, maxSteps = MAX_ST
   const doExecuteToolCalls = deps.executeToolCalls || executeToolCalls;
 
   const messages = [
-    { role: 'system', content: buildPlannerSystemPrompt(maxSteps) },
+    { role: 'system', content: SYSTEM_POLICY + '\n\n' + buildPlannerSystemPrompt(maxSteps) },
     ...(history || []).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.content })),
     { role: 'user', content: question },
   ];

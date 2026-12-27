@@ -1,3 +1,4 @@
+const { utilityMessages, outputViolation, inputViolation } = require('./guardrails');
 const { getClient } = require('./groqClient');
 const { withModelFallback } = require('./modelFallback');
 
@@ -48,13 +49,13 @@ async function rewriteQuery(question, history) {
     const response = await withModelFallback(MODEL, FALLBACK_MODEL, (model) =>
       client.chat.completions.create({
         model,
-        messages: [{ role: 'user', content: buildRewritePrompt(question, history) }],
+        messages: utilityMessages(buildRewritePrompt(question, history)),
         temperature: 0.1,
         max_completion_tokens: 150, // this is a short rewrite, not an essay
       })
     );
     const rewritten = response.choices?.[0]?.message?.content?.trim();
-    return rewritten || question;
+    return rewritten && !outputViolation(rewritten) && !inputViolation(rewritten) ? rewritten : question;
   } catch (err) {
     console.warn('[queryRewriter] rewrite failed, falling back to original question:', err.message);
     return question;

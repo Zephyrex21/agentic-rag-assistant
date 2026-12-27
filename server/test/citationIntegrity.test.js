@@ -47,7 +47,8 @@ test('verifier checks claim attribution and does not award a pass to uncited ans
   let prompt;
   t.mock.method(groq, 'getClient', () => ({
     chat: { completions: { create: async args => {
-      prompt = args.messages[0].content;
+      assert.equal(args.messages[0].role, 'system');
+      prompt = args.messages.find(m => m.role === 'user').content;
       return { choices: [{ message: { content: '{"passed": true}' } }] };
     } } },
   }));
