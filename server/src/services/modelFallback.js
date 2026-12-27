@@ -116,7 +116,7 @@ function checkForProblematicModels(configuredModels) {
  * confirmed model-unavailable errors. This function exists specifically
  * to catch those transient/outage cases at the PROVIDER level - if Groq
  * itself is having a bad day, retry the whole request against a different
- * provider entirely (currently Mistral, see llm.js) rather than failing
+ * provider entirely (currently NVIDIA, see llm.js) rather than failing
  * outright. This is what stops a single provider outage from taking the
  * whole app down (the exact failure mode this project has already been
  * burned by twice - once with Gemini's key rollout, once with a fallback
