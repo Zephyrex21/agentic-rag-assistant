@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, FileText, ChevronDown, Quote, Search, GitMerge, ShieldCheck, Check, Layers3 } from 'lucide-react';
 
 const questions = [
@@ -59,17 +58,15 @@ function Example() {
 }
 
 export function FeaturesSection({ onEnter }: { onEnter: () => void }) {
-  const reduce = useReducedMotion();
   const [expanded, setExpanded] = useState<number | null>(0);
   return (
     <section id="features" aria-labelledby="demo-heading" className="relative border-t border-border bg-surface">
       <div className="signal-wrap py-16 sm:py-24">
         <h2 className="home-heading" id="demo-heading">Trace an answer to its source.</h2>
         <p className="mt-3 mb-9 text-base text-ink-muted">Pick a sample question to see the answer and the passage behind it.</p>
-        <motion.div initial={reduce ? false : { y: 14 }} whileInView={{ y: 0 }}
-          viewport={{ once: true, amount: .1 }} transition={{ duration: .48 }}>
+        <div>
           <Example />
-        </motion.div>
+        </div>
         <div className="mt-20 grid items-start gap-10 border-t border-border pt-16 sm:mt-28 lg:grid-cols-[.85fr_1.15fr] lg:gap-20">
           <div>
             <h2 className="home-heading">How the engine finds<br/>the evidence.</h2>
