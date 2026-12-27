@@ -112,6 +112,7 @@ function CapabilityVisual({ index }: { index: number }) {
 function CapabilityDialog({ index, onClose, opener }: { index: number; onClose: () => void; opener: HTMLButtonElement | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const pressedBackdrop = useRef(false);
   const { icon: Icon, title, techniques } = capabilities[index];
   const detail = explainers[index];
   useEffect(() => {
@@ -129,23 +130,28 @@ function CapabilityDialog({ index, onClose, opener }: { index: number; onClose: 
   }, [opener]);
   return <dialog ref={dialog} className="capability-dialog" aria-labelledby="capability-dialog-title"
     aria-describedby="capability-dialog-meaning" onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    onPointerDown={event => { pressedBackdrop.current = event.target === event.currentTarget; }}
+    onClick={event => { if (pressedBackdrop.current && event.target === event.currentTarget) onClose(); pressedBackdrop.current = false; }}>
     <div className="capability-dialog-inner">
       <div className="capability-dialog-header">
         <span className="capability-icon grid size-12 shrink-0 place-items-center rounded-xl border border-border text-accent"><Icon size={24} aria-hidden="true"/></span>
         <div className="min-w-0 flex-1">
           <h2 id="capability-dialog-title" className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
-          <p className="mt-1 text-xs font-medium text-ink-muted">How the engine works</p>
+          <p className="mt-1 text-xs font-medium text-ink-muted">Feature explained</p>
         </div>
         <button ref={close} type="button" onClick={onClose} className="capability-dialog-close" aria-label="Close feature details"><X size={21}/></button>
       </div>
-      <div className="capability-dialog-body">
+      <div className="capability-dialog-body" role="region" aria-label="Feature explanation" tabIndex={0}>
         <p id="capability-dialog-meaning" className="leading-relaxed text-ink-muted">{detail.meaning}</p>
-        <CapabilityVisual index={index}/>
-        <h3 className="mt-5 text-base font-semibold">How it works</h3>
-        <ol className="capability-dialog-steps">
-          {detail.steps.map(([label,description],i) => <li key={label}><span className="cap-demo-index">{i+1}</span><div><h4>{label}</h4><p>{description}</p></div></li>)}
-        </ol>
+        <div className="capability-dialog-grid">
+          <CapabilityVisual index={index}/>
+          <div className="capability-dialog-guide">
+            <h3 className="text-base font-semibold">How it works</h3>
+            <ol className="capability-dialog-steps">
+              {detail.steps.map(([label,description],i) => <li key={label}><span className="cap-demo-index">{i+1}</span><div><h4>{label}</h4><p>{description}</p></div></li>)}
+            </ol>
+          </div>
+        </div>
         <ul className="capability-dialog-techniques" aria-label="Techniques">{techniques.map(t=><li key={t}>{t}</li>)}</ul>
       </div>
     </div>
