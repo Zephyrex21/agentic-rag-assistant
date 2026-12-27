@@ -21,5 +21,7 @@ The benchmark uses actual chunking and RRF functions with local lexical ranks. I
 ## Real-browser regression gate
 Run `cd client && npm ci && npm run build && npx playwright install chromium && npm run test:e2e`. The suite checks desktop workspace, theme persistence, deferred fetches, structural axe rules, 320/390px mobile layout and drawer focus, Mermaid SVG and failed-diagram fallback, and citation disclosure. All API responses are synthetic and writes are blocked. This tests the built frontend rather than production integrations. It is not a WCAG certification.
 
+Verified on the code revision in PR #4: frontend 159 unit/component tests passed, backend 218 route/regression tests passed (plus standalone suites), 4 Chromium browser scenarios passed, initial JavaScript 117,935 bytes gzip, both dependency audits 0 advisories. This is an automated test report, not an independent accessibility certification.
+
 ## Remaining release gates
 Brevo and authenticated live evaluation remain deferred. Independent users, comprehensive assistive-technology testing and cold-start/real-network latency remain unmeasured. See [case study](engineering-case-study.md) for truthful recruiter-facing presentation.
