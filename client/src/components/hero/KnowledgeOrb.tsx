@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { Layers3, Search, ShieldCheck, GitCompareArrows, FileText } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { drawScene, type Pose } from './orbScene';
+import type { Pose } from './orbScene';
 
 const stages = [
   { title: 'Search', icon: Search, detail: 'Find passages by keyword and meaning.' },
@@ -19,7 +19,6 @@ export function KnowledgeOrb() {
   const [inView, setInView] = useState(true);
   const reduced = useReducedMotion();
   const still = !!reduced;
-  const pose = useRef<Pose>({ time: 0, x: 0, y: 0, rank: 0, compare: 0, synthesize: 0, verify: 0 });
 
   // Each manual selection restarts the stage timer. Offscreen or hidden
   // pages do no unnecessary animation work. Reduced motion remains manual.
@@ -42,95 +41,64 @@ export function KnowledgeOrb() {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
     if (!ctx || !el) return;
-    const current = pose.current;
-    const rank = Number(stage === 1);
-    const compare = Number(stage === 2);
-    const synthesize = Number(stage === 3);
-    const verify = Number(stage === 4);
-    let x = 0, y = 0, frame = 0, last = 0, size = 0;
-    let visible = true;
+    let disposed = false;
+    let frame = 0;
+    let lastSize = 0;
+    const pose: Pose = { time: 0, x: 0, y: 0, rank: Number(stage === 1),
+      compare: Number(stage === 2), synthesize: Number(stage === 3), verify: Number(stage === 4) };
+
+    // Each stage is rendered once at its native size. The idle motion is a
+    // compositor transform in CSS, not shadow-heavy full-frame canvas work.
+    // Load the rasterizer separately so the headline can paint immediately.
+    const renderer = import('./orbScene');
     const paint = () => {
-      if (size > 0) drawScene(ctx, size, theme === 'dark', current);
-    };
-    const tick = (now: number) => {
-      if (!visible || document.hidden || still) return;
-      frame = requestAnimationFrame(tick);
-      const elapsed = now - last;
-      // Limit raster work on high refresh displays and smaller devices.
-      if (elapsed < (size < 440 ? 32 : 23)) return;
-      last = now;
-      const dt = Math.min(elapsed, 60) / 1000;
-      const ease = 1 - Math.exp(-dt * 5.6);
-      current.time += dt * (theme === 'dark' ? .84 : .7);
-      current.x += (x - current.x) * ease;
-      current.y += (y - current.y) * ease;
-      current.rank += (rank - current.rank) * ease;
-      current.compare += (compare - current.compare) * ease;
-      current.synthesize += (synthesize - current.synthesize) * ease;
-      current.verify += (verify - current.verify) * ease;
-      paint();
-    };
-    const sync = () => {
+      const size = el.clientWidth;
+      if (!size || lastSize === size || document.hidden) return;
+      lastSize = size;
       cancelAnimationFrame(frame);
-      if (still) {
-        current.rank = rank;
-        current.compare = compare;
-        current.synthesize = synthesize;
-        current.verify = verify;
-      }
-      paint();
-      if (visible && !document.hidden && !still) {
-        last = performance.now();
-        frame = requestAnimationFrame(tick);
-      }
+      frame = requestAnimationFrame(() => {
+        void renderer.then(({ drawScene }) => {
+          if (disposed || document.hidden) return;
+          const pixels = Math.min(900, Math.round(size * Math.min(size < 440 ? 1 : 1.35, window.devicePixelRatio || 1)));
+          el.width = el.height = pixels;
+          ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
+          drawScene(ctx, size, theme === 'dark', pose);
+        });
+      });
     };
-    const resize = () => {
-      size = el.clientWidth;
-      const pixels = Math.min(1152, Math.round(size * Math.min(2, window.devicePixelRatio || 1)));
-      el.width = el.height = pixels;
-      if (size) ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
-      paint();
-    };
-    const move = (e: PointerEvent) => {
-      const bounds = el.getBoundingClientRect();
-      const limit = (n: number) => Math.min(.55, Math.max(-.55, n));
-      x = limit((e.clientX - bounds.left) / bounds.width - .5);
-      y = limit((e.clientY - bounds.top) / bounds.height - .5);
-    };
-    const reset = () => { x = y = 0; };
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
-    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      setInView(visible);
-      sync();
-    });
+    const resume = () => { if (!document.hidden) { lastSize = 0; paint(); } };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(paint);
     if (ro) ro.observe(el);
-    else window.addEventListener('resize', resize);
+    else window.addEventListener('resize', paint);
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      setInView(entry.isIntersecting);
+      if (entry.isIntersecting) paint();
+    });
     observer?.observe(el);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerleave', reset);
-    el.addEventListener('pointercancel', reset);
-    document.addEventListener('visibilitychange', sync);
-    resize();
-    sync();
+    document.addEventListener('visibilitychange', resume);
+    paint();
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       ro?.disconnect();
-      window.removeEventListener('resize', resize);
       observer?.disconnect();
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerleave', reset);
-      el.removeEventListener('pointercancel', reset);
-      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('resize', paint);
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, [stage, still, theme]);
+  }, [stage, theme]);
 
   const next = (stage + 1) % stages.length;
   return (
     <figure className="signal-scene" aria-label="How retrieval works">
       <button type="button" className="scene-art" onClick={() => setStage(next)}
+        onPointerMove={event => {
+          if (still || event.pointerType !== 'mouse') return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty('--scene-x', `${(event.clientX - bounds.left - bounds.width / 2) / Math.max(bounds.width, 1) * 12}px`);
+          event.currentTarget.style.setProperty('--scene-y', `${(event.clientY - bounds.top - bounds.height / 2) / Math.max(bounds.height, 1) * 12}px`);
+        }} onPointerLeave={event => { event.currentTarget.style.removeProperty('--scene-x'); event.currentTarget.style.removeProperty('--scene-y'); }}
         aria-label={`Show next step: ${stages[next].title}`}>
-        <canvas className="block size-full touch-pan-y" ref={canvas} aria-hidden="true" />
+        <canvas className="scene-canvas block size-full touch-pan-y" data-motion={inView && !still} ref={canvas} aria-hidden="true" />
       </button>
       <div className="relative flex items-center justify-center">
         <div className="stage-switch" role="group" aria-label="Retrieval stage">
