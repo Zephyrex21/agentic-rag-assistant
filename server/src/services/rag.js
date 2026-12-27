@@ -1,4 +1,4 @@
-const { REFUSAL, inputViolation, outputViolation, guardAnswerStream, GuardrailBlocked } = require('./guardrails');
+const { REFUSAL, contextViolation, outputViolation, guardAnswerStream, GuardrailBlocked } = require('./guardrails');
 const { isCrossDocument, documentCount } = require('./evidenceCoverage');
 const { analysisIntent, prioritizeAnalysis } = require('./documentAnalysis');
 const { restrictGuestScope, guestDemoIds } = require('./guestScope');
@@ -716,7 +716,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // response's 'close' event) gets passed in.
   const { documentIds, history: rawHistory = [], isCancelled = () => false, userId = null } = options;
   // Defense in depth for direct service callers, before any provider/cache access.
-  if (inputViolation(question)) {
+  if (contextViolation(question, rawHistory)) {
     yield { type: 'chunk', text: REFUSAL };
     yield { type: 'done', answer: REFUSAL, sources: [], verified: null, wasRevised: false, trace: null };
     return;

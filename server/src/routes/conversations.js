@@ -1,4 +1,4 @@
-const { guardInput, outputViolation, REFUSAL } = require('../services/guardrails');
+const { guardInput, contextViolation, outputViolation, REFUSAL } = require('../services/guardrails');
 const { createHash } = require('crypto');
 const express = require('express');
 
@@ -106,7 +106,7 @@ router.get('/:id', async (req, res) => {
 // question, unknown conversation) still happen as plain JSON responses
 // BEFORE we commit to streaming - only once we're actually generating does
 // the response switch into SSE mode.
-router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.reserve, enforceGuestQueryLimit, queryAdmission.run(async (req, res) => {
+router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.reserve, queryAdmission.run(async (req, res) => {
   const { question, documentIds } = req.body || {};
   const conversationId = req.params.id;
   const userId = ownerId(req);
@@ -122,6 +122,16 @@ router.post('/:id/messages', validateQueryInput, guardInput, queryAdmission.rese
     return errorResponse(res, ...routeError(err, 'MESSAGE_FAILED', "Couldn't send that message. Please try again."));
   }
   if (!conversation) return errorResponse(res, 404, 'CONVERSATION_NOT_FOUND', 'No conversation with that ID.');
+  // The owner-scoped lookup already includes the thread history. Refuse
+  // contextual attacks before debiting guest quota, writing messages or
+  // starting any model work. No additional database read is introduced.
+  if (contextViolation(question, conversation.messages || [])) {
+    return errorResponse(res, 400, 'CONTENT_NOT_ALLOWED', REFUSAL);
+  }
+  if (res.destroyed) return;
+  let admitted = false;
+  enforceGuestQueryLimit(req, res, () => { admitted = true; });
+  if (!admitted) return;
 
   // From here on, the response is SSE - errors get sent as an `error` event
   // instead of an HTTP error status, since headers are already committed.
