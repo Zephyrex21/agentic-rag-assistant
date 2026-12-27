@@ -135,6 +135,7 @@ Both paths share the same retrieval engine (`runRetrieval` in `rag.js`: optional
 - Filter conversations by title (search box appears once there are enough to be worth filtering)
 
 **Documents**
+- **Evidence Explorer** — inspect paginated original indexed text from any accessible ready document, without making an AI or vector-search request. See [Phase 13](docs/phase-13-evidence-explorer.md).
 - Organize documents into folders, or leave them uncategorized — folders are a pure organizational layer, deleting one never deletes the documents inside it
 - Filter documents by filename or by folder
 
@@ -405,7 +406,7 @@ A few things worth knowing about the trust model here, beyond CORS/access-key ab
 - Usage tracking (`GET /api/usage`, `services/usageTracker.js`) is in-memory only and resets on every server restart — it's meant as a lightweight "am I anywhere near a quota wall" signal, not a persistent billing/analytics system. Each provider's own dashboard (console.groq.com, jina.ai) is the source of truth for real usage history
 - Orphaned upload cleanup (`services/uploadCleanup.js`) is age-based, not tracked against specific document records — a file sitting in `server/uploads/` for longer than `ORPHANED_UPLOAD_MAX_AGE_MS` (default 2h) gets deleted on the assumption that any real ingestion run finishes well within that window, since uploaded filenames don't embed a documentId to cross-reference against
 - Structured logging (`utils/logger.js`) is used for the top-level error handler and new services added in this pass, not retrofitted across every existing `console.log`/`console.warn`/`console.error` call in the codebase — that would be a large, mostly-cosmetic change; existing calls already follow a consistent `[module] message` convention and work fine as they are
-- The semantic answer cache (`answerCache.js`) isn't invalidated when a document is deleted or replaced — a cached answer generated before the change keeps being served to a semantically-similar future question until it eventually falls out of relevance on its own (there's no TTL or expiry either, by design: a correct answer doesn't become wrong just because time passed, only because the underlying document did). `answerCacheStore.deleteById` exists for exactly this cleanup and is not yet wired into the document deletion/re-upload flow — worth doing before relying on this in a deployment where documents change often
+- The semantic answer cache is scoped to a signature of the ready corpus, so changed documents make old entries unreachable. Obsolete database rows and vectors are not yet garbage-collected.
 
 ## Roadmap
 

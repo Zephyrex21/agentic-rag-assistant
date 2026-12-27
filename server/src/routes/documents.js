@@ -167,6 +167,33 @@ router.get('/:id/status', async (req, res) => {
   }
 });
 
+// GET /api/documents/:id/chunks - read-only evidence preview; no AI calls.
+router.get('/:id/chunks', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const parse = (value, fallback, min, max) => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number >= min && number <= max ? number : null;
+  };
+  const limit = parse(req.query.limit, 10, 1, 20);
+  const offset = parse(req.query.offset, 0, 0, 100000);
+  if (limit === null || offset === null) return errorResponse(res,400,'INVALID_PAGINATION','Use a limit of 1–20 and a non-negative offset up to 100000.');
+  try {
+    const userId = ownerId(req);
+    const demo = !req.user && guestDemoIds();
+    if (demo && !demo.has(req.params.id)) return errorResponse(res,404,'DOCUMENT_NOT_FOUND','No document with that ID.');
+    const doc = await documentStore.get(req.params.id, { userId });
+    if (!doc) return errorResponse(res,404,'DOCUMENT_NOT_FOUND','No document with that ID.');
+    if (doc.status !== 'ready') return errorResponse(res,409,'DOCUMENT_NOT_READY','This document is not ready to preview.');
+    const page = await chunkStore.listDocumentChunks(doc.id, { userId, offset, limit });
+    res.json({ ...page, offset, limit, total: doc.chunkCount });
+  } catch (err) {
+    console.error('[documents] evidence preview failed:', err.message);
+    return errorResponse(res,500,'PREVIEW_FAILED',"Couldn't load indexed passages. Please try again.");
+  }
+});
+
 // GET /api/documents
 // Optional ?folderId=<uuid> filters to one folder; ?folderId=none lists
 // only uncategorized documents; omitted entirely lists everything.

@@ -239,3 +239,54 @@ test('DELETE /api/documents/:id - still succeeds if Pinecone cleanup fails (grac
   assert.strictEqual(res.body.success, true);
   assert.strictEqual(documentStore.remove.mock.calls.length, 1); // cleanup still ran
 });
+
+test('evidence preview scopes metadata and chunk retrieval to the owner', async t => {
+  t.mock.method(documentStore, 'get', async (id, opts) => {
+    assert.equal(id, 'd1'); assert.deepStrictEqual(opts, { userId: null });
+    return { id, status: 'ready', chunkCount: 22 };
+  });
+  t.mock.method(chunkStore, 'listDocumentChunks', async (id, options) => {
+    assert.equal(id, 'd1'); assert.deepStrictEqual(options, { userId: null, offset: 10, limit: 10 });
+    return { chunks: [{ chunkIndex: 10, section: 'Pricing', text: 'Evidence' }], hasMore: true };
+  });
+  const res = await request(app).get('/api/documents/d1/chunks?offset=10');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.chunks[0].text, 'Evidence');
+  assert.equal(res.body.total, 22);
+  assert.equal(res.body.hasMore, true);
+  assert.match(res.headers['cache-control'], /no-store/);
+});
+
+test('evidence preview refuses unowned or non-ready documents before reading chunks', async t => {
+  const read = t.mock.method(chunkStore, 'listDocumentChunks', async () => { throw Error('must not read'); });
+  const get = t.mock.method(documentStore, 'get', async () => null);
+  assert.equal((await request(app).get('/api/documents/other/chunks')).status, 404);
+  get.mock.mockImplementation(async () => ({ status: 'processing' }));
+  assert.equal((await request(app).get('/api/documents/d1/chunks')).status, 409);
+  assert.equal(read.mock.callCount(), 0);
+});
+
+test('evidence preview rejects oversized and malformed page arguments', async t => {
+  const get = t.mock.method(documentStore, 'get', async () => { throw Error('must not read'); });
+  for (const query of ['limit=21', 'limit=0', 'offset=-1', 'offset=1x', 'limit=1&limit=2']) {
+    assert.equal((await request(app).get('/api/documents/d1/chunks?' + query)).status, 400);
+  }
+  assert.equal(get.mock.callCount(), 0);
+});
+
+test('private guests cannot preview a document outside the demo allowlist', async t => {
+  const oldMode = process.env.ENABLE_PRIVATE_GUEST_SESSIONS;
+  const oldIds = process.env.GUEST_DEMO_DOCUMENT_IDS;
+  process.env.ENABLE_PRIVATE_GUEST_SESSIONS = 'true';
+  process.env.GUEST_DEMO_DOCUMENT_IDS = 'demo-1';
+  try {
+    const read = t.mock.method(documentStore, 'get', async () => { throw Error('must not read'); });
+    assert.equal((await request(app).get('/api/documents/other/chunks')).status, 404);
+    assert.equal(read.mock.callCount(), 0);
+  } finally {
+    if (oldMode === undefined) delete process.env.ENABLE_PRIVATE_GUEST_SESSIONS;
+    else process.env.ENABLE_PRIVATE_GUEST_SESSIONS = oldMode;
+    if (oldIds === undefined) delete process.env.GUEST_DEMO_DOCUMENT_IDS;
+    else process.env.GUEST_DEMO_DOCUMENT_IDS = oldIds;
+  }
+});
