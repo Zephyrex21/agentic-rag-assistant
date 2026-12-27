@@ -13,6 +13,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useDocuments } from '../../context/DocumentsContext';
+import { EvidenceExplorer } from './EvidenceExplorer';
 import { DocumentRowSkeleton } from '../ui/Skeleton';
 import type { DocumentSummary, Folder } from '../../lib/types';
 
@@ -342,6 +343,8 @@ function DocumentRow({
         <p className="truncate text-sm text-ink">{doc.filename}</p>
         <StatusLine doc={doc} />
       </div>
+
+      {doc.status === 'ready' && !confirming && <EvidenceExplorer doc={doc} />}
 
       {folders.length > 0 && !confirming && (
         <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
