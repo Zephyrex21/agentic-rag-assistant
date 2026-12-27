@@ -4,7 +4,7 @@ const { calculationContext } = require('./calculator');
 const { fitEvidence, OUTPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
 const { getClient: getMistralClient, markProviderFailure, isAvailable } = require('./mistralClient');
-const { withModelFallback, withProviderFallback, parseGroqError } = require('./modelFallback');
+const { withModelFallback, withProviderFallback, parseGroqError, isModelUnavailableError } = require('./modelFallback');
 const usageTracker = require('./usageTracker');
 
 // Groq has fully deprecated its Llama 3.x chat models (llama-3.3-70b-versatile
@@ -204,6 +204,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
     .filter((m, i, arr) => m && arr.indexOf(m) === i)
     .map((model) => ({
       label: model,
+      provider: 'groq',
       createStream: () =>
         getClient().chat.completions.create({
           model,
@@ -218,6 +219,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
   if (mistral) {
     attempts.push({
       label: `Mistral/${MISTRAL_FALLBACK_MODEL}`,
+      provider: 'mistral',
       createStream: () =>
         mistral.chat.completions.create({
           model: MISTRAL_FALLBACK_MODEL,
@@ -231,7 +233,9 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
 
   let lastError = null;
 
-  for (const { label, createStream } of attempts) {
+  let skipGroqFallback = false;
+  for (const { label, provider, createStream } of attempts) {
+    if (provider === 'groq' && skipGroqFallback) continue;
     // Declared outside the try block so the catch handler below can still
     // see whether any text was already sent to the client for this attempt.
     let yieldedAnything = false;
@@ -263,7 +267,9 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
       return; // success - don't fall through to trying the next attempt
     } catch (err) {
       lastError = err;
-      if (label.startsWith('Mistral/')) markProviderFailure(err);
+      // A second Groq model cannot fix provider-wide quota or connectivity failures.
+      if (provider === 'groq' && !isModelUnavailableError(err)) skipGroqFallback = true;
+      if (provider === 'mistral') markProviderFailure(err);
       const { message } = parseGroqError(err);
 
       // If we already streamed some text to the client for this attempt, we

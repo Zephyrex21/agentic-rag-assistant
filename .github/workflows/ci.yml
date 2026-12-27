@@ -66,6 +66,8 @@ jobs:
       - run: npm run test:agenticloop
       - name: Offline reference corpus integrity
         run: npm run eval
+      - name: Offline engineering document retrieval diagnostic
+        run: node eval/engineering-documents.js
       - name: Backend route and regression tests
         run: npm run test:routes
         env:
@@ -118,3 +120,25 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Real browser smoke and accessibility checks (mock APIs)
         run: npm run test:e2e
+
+      # Lab audit on the built landing page only. No live provider traffic.
+      - name: Lighthouse lab audit and screenshot
+        continue-on-error: true
+        run: |
+          mkdir -p audit
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/ake-preview.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          "$CHROME_PATH" --headless --no-sandbox --disable-dev-shm-usage --hide-scrollbars --window-size=1440,1000 --virtual-time-budget=2500 --screenshot="$(pwd)/audit/homepage.png" http://127.0.0.1:4173/
+          npx --yes lighthouse@12 http://127.0.0.1:4173/ --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=./audit/lighthouse.json --quiet
+          node -e 'const r=require("./audit/lighthouse.json"); console.log(JSON.stringify({categories:Object.fromEntries(Object.entries(r.categories).map(([k,v])=>[k,Math.round(v.score*100)])),metrics:Object.fromEntries(["first-contentful-paint","largest-contentful-paint","total-blocking-time","cumulative-layout-shift"].map(k=>[k,r.audits[k].numericValue]))},null,2))'
+      - name: Upload lab audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-lab-audit
+          path: client/audit/
+          if-no-files-found: ignore

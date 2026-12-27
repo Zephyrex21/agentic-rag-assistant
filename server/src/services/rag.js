@@ -804,6 +804,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // what they're already reading can change out from under them.
   // `verified: null` specifically distinguishes "not checked yet" (this
   // case, when ENABLE_SELF_VERIFICATION is on) from `true`/`false`.
+  traceRaw.totalMs = Date.now() - streamStart;
   const doneTrace = ENABLE_PIPELINE_TRACE
     ? traceRaw.mode === 'agentic' ? buildAgenticTrace(traceRaw) : buildTrace(traceRaw)
     : null;
