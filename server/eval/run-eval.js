@@ -18,6 +18,16 @@ function auditCorpus() {
   return { mode:'offline corpus integrity', total:questions.length, answerable:answerable.length, abstentionCases:questions.filter(q=>q.shouldAbstain).length, chunks:chunks.length, completeReferenceCases:answerable.length-gaps.length, gaps, note:'Checks reference fact coverage after actual chunking, not live retrieval or answer accuracy.' };
 }
 
+// Production evidence preflight is a small read-only call. Reject a
+// different/partially indexed corpus BEFORE spending even one AI request.
+function referenceMatches(chunks) {
+  if (!Array.isArray(chunks) || !chunks.length) return false;
+  const normalize = text => String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const expected = chunkDocument(fs.readFileSync(path.join(__dirname, 'golden-document.md'), 'utf8'), 'golden-document.md');
+  const actual = normalize(chunks.map(c => c.text).join(' '));
+  return expected.every(c => actual.includes(normalize(c.text)));
+}
+
 async function main() {
   if (!process.argv.includes('--live')) {
     const report = auditCorpus();
@@ -34,9 +44,13 @@ async function main() {
   const ids = (process.env.EVAL_CASE_IDS || 'fact-4,abstain-4').split(',').map(s=>s.trim()).filter(Boolean);
   if (ids.length > limit || new Set(ids).size !== ids.length) throw new Error('Select distinct case IDs within EVAL_LIMIT.');
   const cases = ids.map(id => {const q=questions.find(q=>q.id===id); if(!q) throw new Error('Unknown case: '+id); return q;});
-  const headers = {'Content-Type':'application/json','X-Guest-Id':randomUUID()};
+  const headers = {'Content-Type':'application/json','X-Guest-Id':process.env.EVAL_GUEST_ID || randomUUID()};
   if(token) headers.Authorization='Bearer '+token;
   if(process.env.EVAL_APP_ACCESS_KEY) headers['X-App-Access-Key']=process.env.EVAL_APP_ACCESS_KEY;
+  const preflight = await fetch(base + '/api/documents/' + encodeURIComponent(doc) + '/chunks?limit=20&offset=0', {headers, signal:AbortSignal.timeout(30000)});
+  if (!preflight.ok) throw new Error('Reference preflight failed: HTTP '+preflight.status+' (no AI requests sent).');
+  const preview = await preflight.json();
+  if (preview.hasMore !== false || !referenceMatches(preview.chunks)) throw new Error('Indexed chunks do not match the complete golden reference (no AI requests sent).');
   const results=[];
   for(const item of cases){
     const start=performance.now();
@@ -45,15 +59,15 @@ async function main() {
       if(!response.ok) throw new Error('HTTP '+response.status);
       const events=parseEvents(await response.text());
       const revision=events.revision_available;
-      results.push({id:item.id,elapsedMs:Math.round(performance.now()-start),first:scoreEvidence(item,events.done,[doc]),revision:revision?scoreEvidence(item,{answer:revision.suggestedAnswer,sources:revision.suggestedSources||[],verified:revision.suggestedVerified},[doc]):null});
+      results.push({id:item.id,elapsedMs:Math.round(performance.now()-start),first:scoreEvidence(item,{ ...events.done, verified: events.verified?.verified ?? events.done.verified },[doc]),revision:revision?scoreEvidence(item,{answer:revision.suggestedAnswer,sources:revision.suggestedSources||[],verified:revision.suggestedVerified},[doc]):null});
     } catch(err) {
       results.push({id:item.id,error:err.message,elapsedMs:Math.round(performance.now()-start)});
       break; // no automatic retries or quota escalation
     }
   }
-  console.log(JSON.stringify({mode:'live heuristic evidence checks',requested:cases.length,completed:results.filter(r=>r.first).length,passedFirst:results.filter(r=>r.first?.passedSignals).length,results,note:'No LLM judge; heuristic signals are not semantic correctness or independent faithfulness.'},null,2));
+  console.log(JSON.stringify({mode:'live heuristic evidence checks',referencePreflight:'matched',requested:cases.length,completed:results.filter(r=>r.first).length,passedFirst:results.filter(r=>r.first?.passedSignals).length,results,note:'No LLM judge; heuristic signals are not semantic correctness or independent faithfulness.'},null,2));
   if(results.length!==cases.length || results.some(r=>r.error||!r.first?.passedSignals)) process.exitCode=1;
 }
 
 if(require.main===module) main().catch(err=>{console.error(err.message);process.exitCode=1;});
-module.exports={auditCorpus};
+module.exports={auditCorpus, referenceMatches};
