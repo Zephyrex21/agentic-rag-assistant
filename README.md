@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://github.com/Zephyrex21/agentic-rag-assistant/actions/workflows/ci.yml/badge.svg" alt="CI" />
   <img src="https://img.shields.io/badge/license-MIT-0E6B57?style=flat-square" alt="MIT License" />
-  <img src="https://img.shields.io/badge/node-%3E%3D18-0E6B57?style=flat-square" alt="Node >= 18" />
+  <img src="https://img.shields.io/badge/node-%3E%3D20-0E6B57?style=flat-square" alt="Node >= 20" />
   <img src="https://img.shields.io/badge/react-19-0E6B57?style=flat-square" alt="React 19" />
   <img src="https://img.shields.io/badge/typescript-strict-0E6B57?style=flat-square" alt="TypeScript strict" />
 </p>
@@ -15,6 +15,8 @@
 A full-stack retrieval-augmented generation system designed to cite the source passages behind grounded answers. Built to go beyond a basic "embed and search" wrapper — a tool-calling agent that decides for itself whether/how many times to search, hybrid retrieval with reranking underneath it, and self-verification with visible corrections, wrapped in a real product UI with live streaming, verifiable citations, and a per-query pipeline inspector.
 
 **Stack:** Node.js/Express · React (Vite) · TypeScript · Groq · Jina AI · Pinecone · Supabase
+
+**Live workspace:** [agentic-rag-assistant-seven.vercel.app](https://agentic-rag-assistant-seven.vercel.app/) · [Engineering case study](docs/engineering-case-study.md) · [Release validation: Phases 14–17](docs/phase-14-17-production-readiness.md)
 
 <details>
 <summary><strong>Table of contents</strong></summary>
