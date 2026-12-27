@@ -29,12 +29,13 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
   }, [reduce]);
   return (
     <div className="signal-home min-h-svh overflow-x-clip bg-background text-ink">
-      <div className="signal-intro">
-        <header className="signal-wrap relative z-10 flex items-center justify-between gap-3 py-5 sm:py-6">
+      <header className="home-sticky-nav">
+        <div className="signal-wrap flex items-center justify-between gap-3 py-5 sm:py-6">
           <a href="#" className="flex min-w-0 items-center gap-2.5 text-sm font-semibold leading-tight tracking-tight sm:text-lg" aria-label="Agentic Knowledge Engine home">
             <LogoMark size={35} /> <span className="max-w-[12rem] sm:max-w-none">Agentic Knowledge Engine</span>
           </a>
           <nav aria-label="Main navigation" className="flex items-center gap-2 sm:gap-6 lg:gap-8">
+            <a href="#capabilities" className="home-nav hidden xl:block">Capabilities</a>
             <a href="#features" className="home-nav hidden sm:block">How it works</a>
             <a href="https://github.com/Zephyrex21/agentic-rag-assistant" target="_blank" rel="noreferrer"
               className="home-nav hidden items-center gap-1 lg:flex">GitHub <ArrowUpRight size={14}/></a>
@@ -45,7 +46,9 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
               <ArrowUpRight size={15} />
             </button>
           </nav>
-        </header>
+        </div>
+      </header>
+      <div className="signal-intro">
         <section aria-labelledby="signal-title" className="signal-wrap signal-hero">
           <motion.div className="signal-copy" initial={reduce ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }} transition={{ duration: .55 }}>

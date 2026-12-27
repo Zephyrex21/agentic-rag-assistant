@@ -404,9 +404,29 @@ html.theme-switching::view-transition-new(root) {
   box-shadow: inset 0 1px 0 var(--glass-border), var(--shadow-xs);
   transition: border-color .24s ease, box-shadow .24s ease, transform .24s ease, background-color .24s ease;
 }
-.capability-stage { color:var(--ink-muted); background:var(--surface); transition:color .18s,background-color .18s,border-color .18s; }
-.capability-stage:hover { color:var(--accent); border-color:var(--accent); }
-.capability-stage[aria-pressed="true"] { background:color-mix(in srgb,var(--accent) 12%,var(--surface)); color:var(--accent); border-color:var(--accent); }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   .capability-card:hover { border-color:color-mix(in srgb,var(--accent) 38%,var(--border-color)); box-shadow:var(--shadow-md); transform:translateY(-2px); }
+}
+
+/* Compact showcase and persistent, theme-aware landing navigation. */
+.home-sticky-nav {
+  position:sticky; top:0; z-index:30;
+  background:color-mix(in srgb,var(--surface) 89%,transparent);
+  border-bottom:1px solid var(--border-color);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.signal-home #capabilities,.signal-home #features { scroll-margin-top:92px; }
+.capability-icon { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); }
+.capability-heading-cycle { display:grid; margin-top:.045em; }
+.capability-heading-cycle > span { grid-area:1/1; min-width:0; }
+.capability-heading-sizer { visibility:hidden; }
+.capability-heading-active { display:block; }
+@media(prefers-reduced-motion:no-preference) {
+  .capability-heading-active { animation:outcome-in .52s cubic-bezier(.2,.8,.2,1) both; }
+  .home-sticky-nav { transition:background-color .24s,border-color .24s; }
+}
+@media(max-width:540px) {
+  .home-sticky-nav .signal-wrap { padding-block:12px; }
+  .signal-home #capabilities,.signal-home #features { scroll-margin-top:72px; }
 }

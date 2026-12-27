@@ -85,23 +85,33 @@ describe('Interactive homepage', () => {
     expect(screen.getByText(/Check claims/)).toBeVisible();
   });
 
-  it('showcases advanced techniques and lets visitors explore illustrative trace stages without API calls', () => {
+  it('shows six compact cards and cycles the gradient headline without API calls', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     const enter = vi.fn();
     const request = vi.fn();
     vi.stubGlobal('fetch', request);
-    render(<CapabilitiesSection onEnter={enter} />);
-    expect(screen.getByRole('heading', { name: /More than a RAG chatbot/ })).toBeVisible();
-    expect(screen.getByText('Illustrative trace')).toBeVisible();
+    const { container } = render(<CapabilitiesSection onEnter={enter} />);
+    const heading = 'More than a RAG chatbot. An intelligent knowledge engine.';
+    expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    expect(screen.getAllByRole('article')).toHaveLength(6);
     expect(screen.getByRole('heading', { name: 'Full pipeline observability' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Retrieve' }));
-    expect(screen.getByRole('heading', { name: 'Retrieval and rank fusion' })).toBeVisible();
-    expect(screen.getByText('Vector hits')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    expect(screen.getByText('Example verdict')).toBeVisible();
+    expect(screen.queryByText('Illustrative trace')).not.toBeInTheDocument();
+    for (const phrase of ['An intelligent knowledge engine.', 'An evidence-first assistant.', 'A transparent retrieval engine.', 'An agentic research workspace.', 'A source-grounded AI engine.', 'A smarter document assistant.', 'An intelligent knowledge engine.']) {
+      expect(container.querySelector('.capability-heading-active')).toHaveTextContent(phrase);
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(3200));
+    }
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Explore the workspace' }));
     expect(enter).toHaveBeenCalledOnce();
+  });
+  it('keeps the capabilities headline stable when reduced motion is requested', () => {
+    motionPreference.reduced = true;
+    vi.useFakeTimers();
+    const { container } = render(<CapabilitiesSection onEnter={() => {}} />);
+    act(() => vi.advanceTimersByTime(12800));
+    expect(container.querySelector('.capability-heading-active')).toHaveTextContent('An intelligent knowledge engine.');
   });
   it('keeps sample answers and citations together without starting a chat', () => {
     vi.stubGlobal('IntersectionObserver', class {
