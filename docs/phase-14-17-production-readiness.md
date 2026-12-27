@@ -30,10 +30,10 @@ Reproduce on an already indexed reference (no upload or retries):
 ```bash
 cd server
 npm run eval
-EVAL_SERVER_URL=https://waguri-agentic-rag-api.onrender.com EVAL_DOCUMENT_ID=YOUR_APPROVED_REFERENCE_ID EVAL_LIMIT=2 EVAL_CASE_IDS=fact-4,abstain-4 npm run eval -- --live
+EVAL_SERVER_URL=https://waguri-agentic-rag-api.onrender.com EVAL_DOCUMENT_ID=YOUR_APPROVED_REFERENCE_ID EVAL_GUEST_ID=YOUR_STABLE_UUID EVAL_LIMIT=2 EVAL_CASE_IDS=fact-4,abstain-4 npm run eval -- --live
 ```
 
-Live evaluation now checks actual indexed text against the complete reference before requesting any answer. Guests are limited to two cases per invocation; an optional stable EVAL_GUEST_ID can preserve the same caller identity. A supplied authenticated evaluation session permits at most ten selected cases. Never rotate guest IDs to evade quotas. The scorer reports deterministic signals, not independent semantic faithfulness.
+Live evaluation now checks actual indexed text against the complete reference before requesting any answer. Guests are limited to two cases per invocation; a stable EVAL_GUEST_ID is now required for guest evaluation to preserve caller identity. A supplied authenticated evaluation session permits at most ten selected cases. Never rotate guest IDs to evade quotas. The scorer reports deterministic signals, not independent semantic faithfulness.
 
 ## Phase 17: Resume presentation
 
