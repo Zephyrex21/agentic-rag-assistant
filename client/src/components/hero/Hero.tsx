@@ -4,6 +4,7 @@ import { ArrowUpRight, ArrowRight, CirclePlay, AudioLines } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
 import { LogoMark } from '../LogoMark';
 import { KnowledgeOrb } from './KnowledgeOrb';
+import { CapabilitiesSection } from './CapabilitiesSection';
 import { FeaturesSection } from './FeaturesSection';
 import { Footer } from './Footer';
 
@@ -71,7 +72,7 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
           </motion.div>
         </section>
       </div>
-      <main><FeaturesSection onEnter={onEnter} /></main>
+      <main><CapabilitiesSection onEnter={onEnter} /><FeaturesSection onEnter={onEnter} /></main>
       <Footer />
     </div>
   );
