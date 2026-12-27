@@ -77,22 +77,23 @@ async function testJina() {
   }
 }
 
-async function testMistral() {
-  console.log('\n--- Mistral AI (optional provider fallback) ---');
-  const apiKey = process.env.MISTRAL_API_KEY;
-  console.log(`  MISTRAL_API_KEY = ${mask(apiKey)}`);
+async function testNvidia() {
+  console.log('\n--- NVIDIA NIM (optional provider fallback) ---');
+  const apiKey = process.env.NVIDIA_API_KEY;
+  console.log(`  NVIDIA_API_KEY = ${mask(apiKey)}`);
   if (!apiKey) {
     console.log('  Not set - this is optional. Skipped (the app works fine without it; Groq alone is the primary path).');
     return;
   }
   try {
-    const OpenAI = require('openai');
-    const client = new OpenAI({ apiKey, baseURL: 'https://api.mistral.ai/v1' });
-    const model = process.env.MISTRAL_FALLBACK_MODEL || 'mistral-large-latest';
+    const { getClient, NVIDIA_FALLBACK_MODEL } = require('../services/nvidiaClient');
+    const client = getClient();
+    if (!client) { console.log('  Skipped - fallback is disabled or not licensed for production.'); return; }
+    const model = NVIDIA_FALLBACK_MODEL;
     const res = await client.chat.completions.create({
       model,
       messages: [{ role: 'user', content: 'Reply with exactly one word: OK' }],
-      max_tokens: 10,
+      max_tokens: 256,
     });
     const text = res.choices?.[0]?.message?.content?.trim();
     console.log(`  \u2705 SUCCESS - "${model}" responded: "${text}"`);
@@ -104,9 +105,9 @@ async function testMistral() {
 }
 
 (async () => {
-  console.log('=== Groq + Jina + Mistral API Diagnostic ===');
+  console.log('=== Groq + Jina + NVIDIA API Diagnostic ===');
   await testGroq();
   await testJina();
-  await testMistral();
+  await testNvidia();
   console.log('\nDone.');
 })();

@@ -1,4 +1,4 @@
-const { getClient: getMistralClient } = require('./mistralClient');
+const { isConfigured, isEnabled, isAvailable, NVIDIA_FALLBACK_MODEL } = require('./nvidiaClient');
 const { getSupabase } = require('../db/supabaseClient');
 const pinecone = require('./pinecone');
 const { getClient: getGroqClient } = require('./groqClient');
@@ -52,7 +52,7 @@ async function runCheck(fn) {
  * already does, not a live call, with a note explaining why.
  */
 async function checkDeepHealth() {
-  const [supabase, pineconeResult, groq, mistral] = await Promise.all([
+  const [supabase, pineconeResult, groq] = await Promise.all([
     runCheck(async () => {
       const client = getSupabase();
       const { error } = await client.from('documents').select('id', { head: true, count: 'exact' }).limit(1);
@@ -69,19 +69,13 @@ async function checkDeepHealth() {
       const count = Array.isArray(result?.data) ? result.data.length : undefined;
       return count !== undefined ? { modelsAvailable: count } : {};
     }),
-    process.env.MISTRAL_API_KEY ? runCheck(async () => {
-      const client = getMistralClient();
-      const result = await client.models.list();
-      const model = process.env.MISTRAL_FALLBACK_MODEL || 'mistral-large-latest';
-      return {configured:true, modelListed: Array.isArray(result?.data) ? result.data.some(m=>m.id===model) : null};
-    }) : Promise.resolve({configured:false}),
   ]);
 
   return {
     supabase,
     pinecone: pineconeResult,
     groq,
-    mistral,
+    nvidia: { configured: isConfigured(), enabled: isEnabled(), available: isAvailable(), model: NVIDIA_FALLBACK_MODEL, note: 'Local configuration and cooldown status only; no NVIDIA API call.' },
     jina: {
       configured: Boolean(process.env.JINA_API_KEY),
       note: 'Jina has no cheap read-only endpoint to verify against - this reflects key presence only, not a live connectivity check (embedding a real request would cost quota).',

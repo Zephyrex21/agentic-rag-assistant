@@ -14,8 +14,8 @@ const client = provider => ({chat:{completions:{create: async options => {
   return behavior(provider, options.model);
 }}}});
 inject('groqClient', {getClient:()=>client('groq')});
-inject('mistralClient', {getClient:()=>client('mistral'),isAvailable:()=>available,markProviderFailure:()=>{}});
-const {generateAnswerStream} = require('../src/services/llm');
+inject('nvidiaClient', {getClient:()=>client('nvidia'),isAvailable:()=>available,markProviderFailure:()=>{},tryAcquire:()=>available,release:()=>{},NVIDIA_FALLBACK_MODEL:process.env.NVIDIA_FALLBACK_MODEL||'nvidia/nemotron-3.5-super-vl-120b-a12b'});
+const {generateAnswerStream,generateAnswer} = require('../src/services/llm');
 const chunk = content => ({choices:[{delta:{content}}]});
 async function* ok(){yield chunk('answer');}
 async function collect(){let text='';for await(const part of generateAnswerStream('test',[])) text+=part;return text;}
@@ -23,7 +23,7 @@ test('quota failure skips same-provider backup and attempts independent fallback
   calls.length=0; available=true;
   behavior=(provider)=>{if(provider==='groq')throw Object.assign(new Error('rate limit'),{status:429});return ok();};
   assert.equal(await collect(),'answer');
-  assert.deepEqual(calls,['groq:primary','mistral:'+ (process.env.MISTRAL_FALLBACK_MODEL||'mistral-large-latest')]);
+  assert.deepEqual(calls,['groq:primary','nvidia:'+ (process.env.NVIDIA_FALLBACK_MODEL||'nvidia/nemotron-3.5-super-vl-120b-a12b')]);
 });
 test('model retirement alone tries backup model before independent provider', async()=>{
   calls.length=0;
@@ -42,4 +42,16 @@ test('outage without independent provider stops after one attempt',async()=>{
   behavior=()=>{throw new Error('network timeout');};
   await assert.rejects(collect,/network timeout/);
   assert.deepEqual(calls,['groq:primary']);
+});
+
+test('non-streaming quota failure uses NVIDIA exactly once', async()=>{
+  calls.length=0; available=true;
+  behavior=(provider)=>{if(provider==='groq')throw Object.assign(new Error('rate limit'),{status:429});return {choices:[{message:{content:'grounded answer'}}]};};
+  assert.equal(await generateAnswer('test',[]),'grounded answer');
+  assert.deepEqual(calls,['groq:primary','nvidia:'+(process.env.NVIDIA_FALLBACK_MODEL||'nvidia/nemotron-3.5-super-vl-120b-a12b')]);
+});
+test('NVIDIA reasoning tokens are not streamed to the user', async()=>{
+  calls.length=0; available=true;
+  behavior=(provider)=>{if(provider==='groq')throw new Error('network timeout');return (async function*(){yield {choices:[{delta:{reasoning_content:'hidden reasoning'}}]};yield chunk('grounded answer');})();};
+  assert.equal(await collect(),'grounded answer');
 });

@@ -3,7 +3,7 @@ const { analysisHint, prioritizeAnalysis } = require('./documentAnalysis');
 const { calculationContext } = require('./calculator');
 const { fitEvidence, OUTPUT_BUDGET } = require('./tokenBudget');
 const { getClient } = require('./groqClient');
-const { getClient: getMistralClient, markProviderFailure, isAvailable } = require('./mistralClient');
+const { getClient: getNvidiaClient, markProviderFailure, isAvailable, tryAcquire, release, NVIDIA_FALLBACK_MODEL } = require('./nvidiaClient');
 const { withModelFallback, withProviderFallback, parseGroqError, isModelUnavailableError } = require('./modelFallback');
 const usageTracker = require('./usageTracker');
 
@@ -22,11 +22,7 @@ const MODEL = process.env.GENERATION_MODEL || 'openai/gpt-oss-20b';
 // only reached if the primary above genuinely errors (not just for quality),
 // so its own lower TPM ceiling matters less here than it would as a primary.
 const FALLBACK_MODEL = process.env.GENERATION_MODEL_FALLBACK || 'openai/gpt-oss-120b';
-// A different provider entirely (see mistralClient.js for why Mistral) -
-// this is the net that catches Groq itself being down/rate-limited, which
-// FALLBACK_MODEL above can't help with since it's still a Groq call.
-// "-latest" alias so this doesn't go stale the way a pinned version could.
-const MISTRAL_FALLBACK_MODEL = process.env.MISTRAL_FALLBACK_MODEL || 'mistral-large-latest';
+// NVIDIA is an optional, independently gated provider-level fallback.
 
 // Nudges the model toward the ONE structural element most likely to fit a
 // question's shape, on top of the general formatting rule below - same
@@ -159,24 +155,25 @@ async function generateAnswer(question, chunks, history = [], revision = null, c
     return text.trim();
   };
 
-  const mistral = isAvailable() ? getMistralClient() : null;
-  const callMistral = mistral
+  const nvidia = isAvailable() ? getNvidiaClient() : null;
+  const callNVIDIA = nvidia
     ? async () => {
-        const response = await mistral.chat.completions.create({
-          model: MISTRAL_FALLBACK_MODEL,
+        const response = await nvidia.chat.completions.create({
+          model: NVIDIA_FALLBACK_MODEL,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2,
           max_tokens: OUTPUT_BUDGET,
         });
         const text = response.choices?.[0]?.message?.content;
-        if (!text) throw new Error('Mistral returned an empty response.');
+        if (!text) throw new Error('NVIDIA returned an empty response.');
         return text.trim();
       }
     : null;
 
-  return withProviderFallback(callGroq, callMistral && (async () => {
-    try { return await callMistral(); } catch (err) { markProviderFailure(err); throw err; }
-  }), 'Mistral');
+  return withProviderFallback(callGroq, callNVIDIA && (async () => {
+    if (!tryAcquire()) throw new Error('NVIDIA fallback temporarily unavailable.');
+    try { return await callNVIDIA(); } catch (err) { markProviderFailure(err); throw err; } finally { release(); }
+  }), 'NVIDIA');
 }
 
 /**
@@ -197,7 +194,7 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
   const messages = [{ role: 'user', content: prompt }];
 
   // Ordered list of attempts: primary model, cross-family model fallback
-  // (both Groq), then Mistral as the last resort if Groq itself is down -
+  // (both Groq), then NVIDIA as the last resort if Groq itself is down -
   // same one-list-of-attempts shape as the non-streaming version above,
   // just adapted for the generator/yield style streaming needs.
   const attempts = [MODEL, FALLBACK_MODEL]
@@ -215,14 +212,14 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
         }),
     }));
 
-  const mistral = isAvailable() ? getMistralClient() : null;
-  if (mistral) {
+  const nvidia = isAvailable() ? getNvidiaClient() : null;
+  if (nvidia) {
     attempts.push({
-      label: `Mistral/${MISTRAL_FALLBACK_MODEL}`,
-      provider: 'mistral',
+      label: `NVIDIA/${NVIDIA_FALLBACK_MODEL}`,
+      provider: 'nvidia',
       createStream: () =>
-        mistral.chat.completions.create({
-          model: MISTRAL_FALLBACK_MODEL,
+        nvidia.chat.completions.create({
+          model: NVIDIA_FALLBACK_MODEL,
           messages,
           temperature: 0.2,
           max_tokens: OUTPUT_BUDGET,
@@ -239,6 +236,8 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
     // Declared outside the try block so the catch handler below can still
     // see whether any text was already sent to the client for this attempt.
     let yieldedAnything = false;
+    const leased = provider === 'nvidia';
+    if (leased && !tryAcquire()) continue;
     try {
       const stream = await createStream();
 
@@ -256,20 +255,13 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
       // Only counted once the stream is confirmed successful (yielded at
       // least one real chunk) - an attempt that failed before producing
       // anything shouldn't be counted as a "call" the way a completed one is.
-      if (label.startsWith('Mistral/')) {
-        // Mistral usage isn't tracked here - usageTracker is scoped to the
-        // two free-tier resources this project actually depends on day to
-        // day (Groq, Jina); Mistral is an emergency last-resort fallback,
-        // not part of the normal cost picture.
-      } else {
-        usageTracker.recordGroqCall(label);
-      }
+      if (provider === 'groq') usageTracker.recordGroqCall(label);
       return; // success - don't fall through to trying the next attempt
     } catch (err) {
       lastError = err;
       // A second Groq model cannot fix provider-wide quota or connectivity failures.
       if (provider === 'groq' && !isModelUnavailableError(err)) skipGroqFallback = true;
-      if (provider === 'mistral') markProviderFailure(err);
+      if (provider === 'nvidia') markProviderFailure(err);
       const { message } = parseGroqError(err);
 
       // If we already streamed some text to the client for this attempt, we
@@ -282,6 +274,8 @@ async function* generateAnswerStream(question, chunks, history = [], revision = 
       }
 
       console.warn(`[llm] streaming with "${label}" failed, ${label === attempts[attempts.length - 1].label ? 'no more fallbacks' : 'trying next'}: ${message}`);
+    } finally {
+      if (leased) release();
     }
   }
 
