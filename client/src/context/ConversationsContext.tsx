@@ -72,7 +72,7 @@ function makeId() {
   return `tmp_${Math.random().toString(36).slice(2)}`;
 }
 
-export function ConversationsProvider({ children }: { children: ReactNode }) {
+export function ConversationsProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const { setGuestQueriesRemaining } = useAuth();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(true);
@@ -112,8 +112,8 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshList(true);
-  }, [refreshList]);
+    if (enabled) refreshList(true);
+  }, [refreshList, enabled]);
 
   // "Try again" after a failed initial load: clear the error, show the
   // loading state again, and re-run the same initial load.
@@ -128,13 +128,13 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
   // refreshList() too, but doesn't re-flip this), so this effect only arms
   // its timer during the initial load or an explicit retry of it.
   useEffect(() => {
-    if (!conversationsLoading) {
+    if (!enabled || !conversationsLoading) {
       setIsColdStarting(false);
       return;
     }
     const timer = setTimeout(() => setIsColdStarting(true), getColdStartThresholdMs());
     return () => clearTimeout(timer);
-  }, [conversationsLoading]);
+  }, [conversationsLoading, enabled]);
 
   const selectConversation = useCallback(async (id: string) => {
     const selection = ++selectionRef.current;

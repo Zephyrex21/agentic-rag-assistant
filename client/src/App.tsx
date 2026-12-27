@@ -69,13 +69,7 @@ function LoadingFallback() {
   );
 }
 
-function AppContent() {
-  const [view, setViewState] = useState<View>(getInitialView);
-
-  const setView = (next: View) => {
-    setViewState(next);
-    persistView(next);
-  };
+function AppContent({ view, setView }: { view: View; setView: (next: View) => void }) {
 
   return (
     <AnimatePresence mode="wait">
@@ -93,19 +87,28 @@ function AppContent() {
 }
 
 function App() {
+  const [view, setViewState] = useState<View>(getInitialView);
+  // Defer all three workspace list requests until the first entry. Keep
+  // providers alive afterwards so navigation home does not discard state.
+  const [workspaceStarted, setWorkspaceStarted] = useState(view === 'app');
+  const setView = (next: View) => {
+    if (next === 'app') setWorkspaceStarted(true);
+    setViewState(next);
+    persistView(next);
+  };
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         <AuthProvider>
-          <DocumentsProvider>
-            <ConversationsProvider>
+          <DocumentsProvider enabled={workspaceStarted}>
+            <ConversationsProvider enabled={workspaceStarted}>
               <AmbientBackground />
               <GrainOverlay />
               <ColdStartNotice />
               <AccessKeyGate />
               <GuestLimitGate />
               <OAuthCallbackHandler />
-              <AppContent />
+              <AppContent view={view} setView={setView} />
             </ConversationsProvider>
           </DocumentsProvider>
         </AuthProvider>

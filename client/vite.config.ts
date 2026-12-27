@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: { manifest: true },
   server: {
     proxy: {
       // Backend runs on :5000 - proxy /api so the frontend can call relative paths

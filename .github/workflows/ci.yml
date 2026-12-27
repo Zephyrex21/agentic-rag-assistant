@@ -32,6 +32,8 @@ jobs:
       # fails loudly if package.json and package-lock.json ever drift out
       # of sync, which npm install would silently paper over.
       - run: npm ci
+      - name: Dependency audit (high or critical)
+        run: npm audit --audit-level=high
 
       - name: Syntax check every source file
         run: |
@@ -62,6 +64,8 @@ jobs:
       - run: npm run test:ingestion
       - run: npm run test:cancellation
       - run: npm run test:agenticloop
+      - name: Offline reference corpus integrity
+        run: npm run eval
       - name: Backend route and regression tests
         run: npm run test:routes
         env:
@@ -90,6 +94,8 @@ jobs:
           cache-dependency-path: client/package-lock.json
 
       - run: npm ci
+      - name: Dependency audit (high or critical)
+        run: npm audit --audit-level=high
 
       - name: Type check
         run: npx tsc -b
@@ -106,3 +112,5 @@ jobs:
       # build time.
       - name: Production build
         run: npm run build
+      - name: Initial JavaScript bundle budget
+        run: node scripts/check-bundle.mjs

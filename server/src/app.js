@@ -33,6 +33,10 @@ const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  // Account, OTP, query and evidence responses must never enter shared caches.
+  res.set('Cache-Control', 'private, no-store');
   next();
 });
 
