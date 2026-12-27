@@ -37,6 +37,14 @@ test('Brevo HTTPS sends branded OTP only to the requested address', async t => {
   assert.deepEqual(body.to,[{email:'recipient@example.com'}]);
   assert.match(body.htmlContent,/Agentic Knowledge Engine/);
   assert.match(body.htmlContent,/123456/);
+  assert.equal(body.subject,'Your Agentic Knowledge Engine verification code');
+  assert.doesNotMatch(body.subject,/123456/);
+  assert.match(body.htmlContent,/Valid for 10 minutes/);
+  assert.match(body.htmlContent,/Never share or forward it/);
+  assert.match(body.htmlContent,/href="https:\/\/agentic-rag-assistant-seven\.vercel\.app\/"/);
+  assert.match(body.htmlContent,/href="https:\/\/github\.com\/Zephyrex21"/);
+  assert.match(body.htmlContent,/href="https:\/\/github\.com\/Zephyrex21\/agentic-rag-assistant"/);
+  assert.doesNotMatch(body.htmlContent,/<(?:script|img|iframe)\b/i);
 });
 test('missing credentials fail closed with no network call or OTP logging', async t => {
   const logger=t.mock.method(console,'log',()=>assert.fail('OTP must not be logged'));
