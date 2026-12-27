@@ -50,6 +50,7 @@ test('POST /api/query - streams sources, chunks, and a final done event', async 
   assert.strictEqual(res.headers['content-type'], 'text/event-stream');
   assert.strictEqual(res.headers['x-accel-buffering'], 'no');
   assert.match(res.headers['cache-control'], /no-transform/);
+  assert.match(res.headers['cache-control'], /private, no-store/);
 
   const events = parseSse(res.text);
   assert.strictEqual(events[0].event, 'sources');

@@ -10,6 +10,7 @@ process.env.PINECONE_API_KEY = process.env.PINECONE_API_KEY || 'dummy';
 process.env.PINECONE_INDEX_NAME = process.env.PINECONE_INDEX_NAME || 'dummy';
 
 const documentStore = require('../src/db/documentStore');
+const folderStore = require('../src/db/folderStore');
 const chunkStore = require('../src/db/chunkStore');
 const pinecone = require('../src/services/pinecone');
 const ingestionWorker = require('../src/workers/ingestionWorker');
@@ -53,6 +54,7 @@ test('POST /api/documents/upload - accepts a supported file and starts ingestion
 
 test('POST /api/documents/upload - passes an optional folderId through to the store', async (t) => {
   let capturedDoc;
+  t.mock.method(folderStore, 'get', async (id, scope) => { assert.strictEqual(scope.userId, null); return { id }; });
   t.mock.method(documentStore, 'findByContentHash', async () => null);
   t.mock.method(documentStore, 'create', async (doc) => {
     capturedDoc = doc;
@@ -192,6 +194,7 @@ test('GET /api/documents?folderId=<id> - filters to a specific folder', async (t
 });
 
 test('PATCH /api/documents/:id/folder - moves a document to a folder', async (t) => {
+  t.mock.method(folderStore, 'get', async (id, scope) => { assert.strictEqual(scope.userId, null); return { id }; });
   t.mock.method(documentStore, 'get', async () => ({ id: 'd1' }));
   t.mock.method(documentStore, 'moveToFolder', async (id, folderId) => ({ id, folderId }));
 

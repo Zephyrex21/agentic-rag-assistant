@@ -17,6 +17,7 @@ const { KNOWN_PROBLEMATIC_MODELS } = require('./services/modelFallback');
 const healthCheck = require('./services/healthCheck');
 const { canRunDeepHealth, createDeepHealthCache } = require('./services/deepHealthPolicy');
 const cachedDeepHealth = createDeepHealthCache(() => healthCheck.checkDeepHealth());
+const { guardCookieMutation } = require('./middleware/requestSecurity');
 const { requireAppAccessKey } = require('./middleware/auth');
 const { attachUser } = require('./middleware/userAuth');
 const { attachGuestId } = require('./middleware/guestQueryLimit');
@@ -83,6 +84,7 @@ if (allowedOrigins.length === 0 && process.env.NODE_ENV === 'production') {
 }
 app.use(express.json());
 app.use(cookieParser());
+app.use('/api', guardCookieMutation(allowedOrigins));
 
 // Rate limiting - applied to every /api/* route (see middleware/rateLimit.js
 // for why /health is deliberately excluded: it's a cheap, no-side-effect
