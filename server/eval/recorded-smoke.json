@@ -1,0 +1,40 @@
+{
+  "recordedAt": "2026-12-27",
+  "origin": "Phase 13 public fictional demo live smoke",
+  "cases": [
+    {
+      "id": "fact-4",
+      "answer": "The **Team** pricing tier costs **$34 per month**. (Source 1)",
+      "sources": [
+        {
+          "documentId": "fictional-demo",
+          "fullText": "Wrenfield Ledger offers three tiers: Starter (free, capped at 50 transactions per month and 1 user seat), Team ($34/month, up to 10 user seats and 5,000 transactions per month), and Ledger Pro ($89/month, unlimited user seats and transactions, plus priority Anomaly Flag review). All tiers include the Receipt Vault and Quarterly Snapshot features; Ledger Threads are exclusive to Team and Ledger Pro.",
+          "section": "Pricing"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "id": "abstain-4",
+      "answer": "The provided sources do not contain any information about Wrenfield Software Ltd.’s annual profit. (Source 1, Source 2, Source 3)",
+      "sources": [
+        {
+          "documentId": "fictional-demo",
+          "fullText": "This document is entirely fictional and intended for testing grounded retrieval and citations. It does not describe a real company.",
+          "section": "Fictional demonstration knowledge base"
+        },
+        {
+          "documentId": "fictional-demo",
+          "fullText": "Wrenfield Ledger is a small-business expense tracking and reconciliation platform, built by Wrenfield Software Ltd. and first released in March 2019. The product was founded by Priya Ashworth and Callum Ostrander after both left careers in traditional accounting to build tooling for freelancers and small teams. As of this document's writing, Wrenfield Ledger serves approximately 41,000 active business accounts. The platform's guiding design principle is \"every number traces to a receipt\" — the founders built the product specifically to eliminate reconciliation disputes by making every transaction's supporting evidence a single click away.",
+          "section": "Overview"
+        },
+        {
+          "documentId": "fictional-demo",
+          "fullText": "Wrenfield Ledger offers three tiers: Starter (free, capped at 50 transactions per month and 1 user seat), Team ($34/month, up to 10 user seats and 5,000 transactions per month), and Ledger Pro ($89/month, unlimited user seats and transactions, plus priority Anomaly Flag review). All tiers include the Receipt Vault and Quarterly Snapshot features; Ledger Threads are exclusive to Team and Ledger Pro.",
+          "section": "Pricing"
+        }
+      ],
+      "verified": null
+    }
+  ]
+}

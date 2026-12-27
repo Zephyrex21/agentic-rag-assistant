@@ -10,8 +10,9 @@ describe('Workspace mobile accessibility', () => {
       matches:false, addEventListener:vi.fn(), removeEventListener:vi.fn(),
       addListener:vi.fn(), removeListener:vi.fn(), dispatchEvent:vi.fn(),
     })));
-    render(<AppShell sidebar={<button type="button">New conversation</button>} main={<main>Chat workspace</main>} />);
+    render(<AppShell sidebar={<button type="button">New conversation</button>} main={<div>Chat workspace</div>} />);
     const open=screen.getByRole('button',{name:'Open menu'});
+    expect(screen.getByRole('main',{name:'Document workspace'})).toHaveFocus();
     fireEvent.click(open);
     expect(screen.getByRole('dialog',{name:'Workspace navigation'})).toBeInTheDocument();
     expect(open).toHaveAttribute('aria-expanded','true');

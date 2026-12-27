@@ -74,6 +74,7 @@ export function ConversationsPanel() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Filter conversations"
             placeholder="Filter conversations..."
             className="w-full bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
           />
@@ -114,6 +115,10 @@ function ConversationRow({
   delay?: number;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelDelete = () => { setConfirming(false); requestAnimationFrame(() => deleteRef.current?.focus()); };
+  useEffect(() => { if (confirming) confirmRef.current?.focus(); }, [confirming]);
 
   return (
     <motion.div
@@ -122,12 +127,13 @@ function ConversationRow({
       animate={{ opacity: 1, height: 'auto', x: 0 }}
       exit={{ opacity: 0, height: 0 }}
       transition={{ duration: 0.24, delay, ease: [0.16, 1, 0.3, 1] }}
-      className="relative"
+      className={`group relative flex items-center rounded-xl ${active ? "bg-surface-raised" : "hover:bg-surface-raised/60"}`}
     >
       <button
         type="button"
         onClick={onSelect}
-        className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-xl px-2.5 py-2 text-left text-sm transition-all duration-200 cursor-pointer ${
+        aria-current={active ? "true" : undefined}
+        className={`relative flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-xl px-2.5 py-2 text-left text-sm transition-all duration-200 cursor-pointer ${
           active ? 'bg-surface-raised text-ink' : 'text-ink-muted hover:bg-surface-raised/60'
         }`}
         style={
@@ -146,38 +152,38 @@ function ConversationRow({
         )}
         <MessageSquare size={14} className={`shrink-0 ${active ? 'text-accent' : ''}`} />
         <span className="min-w-0 flex-1 truncate">{title}</span>
+      </button>
         {confirming ? (
-          <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <span className="flex shrink-0 items-center gap-1 pr-1">
             <button
               type="button"
+              ref={confirmRef}
               onClick={onDelete}
+              aria-label={`Confirm delete conversation ${title}`}
               className="rounded-md bg-highlight px-1.5 py-0.5 text-[10px] font-medium text-highlight-ink cursor-pointer"
             >
               Delete
             </button>
             <button
               type="button"
-              onClick={() => setConfirming(false)}
+              onClick={cancelDelete}
+              aria-label={`Cancel delete conversation ${title}`}
               className="rounded-md px-1.5 py-0.5 text-[10px] text-ink-muted cursor-pointer"
             >
               Cancel
             </button>
           </span>
         ) : (
-          <span
-            role="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.stopPropagation();
-              setConfirming(true);
-            }}
+          <button
+            type="button"
+            ref={deleteRef}
+            onClick={() => setConfirming(true)}
             aria-label={`Delete conversation ${title}`}
-            className="shrink-0 rounded-md p-1.5 opacity-0 transition-opacity hover:text-highlight group-hover:opacity-100 max-md:opacity-70 cursor-pointer"
+            className="shrink-0 rounded-md p-1.5 opacity-0 transition-opacity hover:text-highlight group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 max-md:opacity-70 cursor-pointer mr-1"
           >
             <Trash2 size={12} />
-          </span>
+          </button>
         )}
-      </button>
     </motion.div>
   );
 }

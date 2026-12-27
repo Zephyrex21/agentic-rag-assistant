@@ -38,6 +38,8 @@ React/TypeScript workspace on Vercel; Express API on Render; Supabase document a
 - Two controlled live production questions on the fictional corpus passed the expected factual and abstention signals with scoped citations. This is a small smoke test, not a statistically meaningful accuracy rate.
 - Remaining limitations: complete provider-independent semantic evaluation, inbox authentication delivery, quota variability, and cold starts on free hosting.
 
+- Offline scorer regression: 226 generated positive/negative checks passed across the 45-case question fixture, and two recorded live responses passed replay. These results measure evaluator behavior rather than model accuracy.
+
 ## Resume bullets
 
 **Agentic Knowledge Engine | React, TypeScript, Node.js, Groq, Jina AI, Pinecone, Supabase**

@@ -16,7 +16,7 @@ A full-stack retrieval-augmented generation system designed to cite the source p
 
 **Stack:** Node.js/Express · React (Vite) · TypeScript · Groq · Jina AI · Pinecone · Supabase
 
-**Live workspace:** [agentic-rag-assistant-seven.vercel.app](https://agentic-rag-assistant-seven.vercel.app/) · [Engineering case study](docs/engineering-case-study.md) · [Release validation: Phases 14–17](docs/phase-14-17-production-readiness.md)
+**Live workspace:** [agentic-rag-assistant-seven.vercel.app](https://agentic-rag-assistant-seven.vercel.app/) · [Engineering case study](docs/engineering-case-study.md) · [Release validation: Phases 14–17](docs/phase-14-17-production-readiness.md) · [Release candidate checklist](docs/release-candidate.md)
 
 <details>
 <summary><strong>Table of contents</strong></summary>
@@ -51,8 +51,8 @@ Most RAG tutorials stop at "embed chunks, do a vector search, stuff into a promp
 - **Multi-query retrieval** — the query is expanded into a couple of alternate phrasings, each searched independently and fused together with everything else, so wording mismatches between the question and the document's vocabulary don't silently lose recall
 - **LLM reranking** — a single batched call re-judges the fused, deduplicated candidates for genuine relevance, not just similarity score, before anything reaches the answering model
 - **Query rewriting** — follow-up questions ("what about the second one?") get expanded into standalone queries using conversation history before retrieval runs (fixed pipeline only - the agentic planner already sees conversation history directly and resolves references itself when it writes a search query)
-- **Self-verification** — after an answer is generated, a separate check asks whether it's actually supported by the cited sources. If not, one corrected revision streams in as a visible replacement, with the specific problem fed back into the prompt - and in agentic mode, a small follow-up search guided by that same critique, not just a reworded retry
-- **Verifiable citations** — every claim in an answer links back to the exact source chunk, with the model's own citation graph reflected in the UI (used vs. merely-retrieved sources are shown separately)
+- **Self-verification** — after an answer is generated, a separate check asks whether it's actually supported by the cited sources. If not, one suggested correction is shown for explicit review, with the specific problem fed back into the prompt - and in agentic mode, a small follow-up search guided by that same critique, not just a reworded retry
+- **Verifiable citations** — inline citations link back to the exact source chunk, with the model's own citation graph reflected in the UI (used vs. merely-retrieved sources are shown separately)
 - **Pipeline observability** — every answer carries a stage-by-stage trace, inspectable per-message in the UI, showing exactly what the pipeline (or the agent) actually did to produce it
 
 ## Screenshots
@@ -320,6 +320,8 @@ npm run test:watch # watch mode while developing
 ```
 
 ## Evaluation
+
+Run `cd server && npm run eval:regression` for 226 deterministic scorer regression checks across the 45-case corpus, plus replay of two recorded live smoke answers. No AI calls are made. The result measures the scorer, not end-to-end RAG accuracy. See [release candidate validation](docs/release-candidate.md).
 
 The versioned fictional golden set includes 45 cases (34 answerable, 11 abstention). Default evaluation checks that expected answer facts survive production Markdown chunking, without external requests.
 
