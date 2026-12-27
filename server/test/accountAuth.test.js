@@ -299,3 +299,12 @@ test('a concurrent correct OTP verification cannot create a second session', asy
   assert.equal(res.status,400);
   assert.equal(res.body.error.code,'OTP_NOT_FOUND');
 });
+
+test('a deleted account token cannot authorize a guest mutation', async (t) => {
+  t.mock.method(userStore, 'findById', async () => null);
+  const token = require('../src/services/authTokens').signToken('deleted-user');
+  const response = await request(app).post('/api/conversations')
+    .set('Authorization', 'Bearer ' + token).send({});
+  assert.equal(response.status, 401);
+  assert.equal(response.body.error.code, 'SESSION_EXPIRED');
+});
