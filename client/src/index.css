@@ -439,14 +439,33 @@ html.theme-switching::view-transition-new(root) {
 .capability-dialog {
   position:fixed; inset:0; margin:auto; width:min(760px,calc(100% - 32px)); max-height:calc(100dvh - 40px);
   padding:0; border:1px solid var(--border-color); border-radius:22px; background:var(--surface); color:var(--ink);
-  box-shadow:var(--shadow-xl); overflow:auto; overscroll-behavior:contain;
+  box-shadow:var(--shadow-xl); overflow:hidden; overscroll-behavior:contain;
 }
+.capability-dialog[open] { display:flex; flex-direction:column; }
+.capability-dialog-inner { display:flex; flex-direction:column; min-height:0; width:100%; max-height:calc(100dvh - 42px); }
 .capability-dialog::backdrop { background:var(--overlay); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
-.capability-dialog-header { display:flex; align-items:center; gap:14px; padding:22px 26px; position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border-color); background:var(--surface); }
+.capability-dialog-header { display:flex; align-items:center; gap:14px; padding:18px 24px; flex:none; position:relative; z-index:2; border-bottom:1px solid var(--border-color); background:var(--surface); }
 .capability-dialog-close { display:grid; place-items:center; width:42px; height:42px; flex-shrink:0; border:1px solid var(--border-color); border-radius:12px; background:var(--bg); color:var(--ink-muted); cursor:pointer; }
 .capability-dialog-close:hover { color:var(--ink); background:var(--surface-raised); }
 .capability-dialog-close:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.capability-dialog-body { padding:22px 26px 26px; }
+.capability-dialog-body {
+  flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px 22px 22px;
+  scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--ink-muted) 38%,transparent) transparent;
+}
+.capability-dialog-body:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
+.capability-dialog-body::-webkit-scrollbar { width:5px; height:5px; }
+.capability-dialog-body::-webkit-scrollbar-track { background:transparent; margin-block:8px; }
+.capability-dialog-body::-webkit-scrollbar-thumb { border-radius:999px; background:color-mix(in srgb,var(--ink-muted) 38%,transparent); }
+.capability-dialog-body::-webkit-scrollbar-thumb:hover { background:color-mix(in srgb,var(--accent) 68%,var(--ink-muted)); }
+.capability-dialog-grid { display:grid; gap:16px; margin-top:16px; align-items:start; }
+.capability-dialog-guide { min-width:0; }
+.capability-dialog-grid .cap-demo { margin-top:0; min-width:0; }
+@media(min-width:900px) {
+  .capability-dialog { width:min(1020px,calc(100% - 64px)); }
+  .capability-dialog-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; }
+  .capability-dialog-guide .capability-dialog-steps { grid-template-columns:1fr; gap:6px; margin-top:8px; }
+  .capability-dialog-guide .capability-dialog-steps li { padding:9px 10px; }
+}
 .cap-demo { margin-top:20px; border:1px solid var(--border-color); border-radius:16px; padding:16px; background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 70%),var(--bg); }
 .cap-demo-label { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; font-size:11px; font-weight:600; color:var(--ink-muted); margin-bottom:14px; }
 .cap-demo-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); }
@@ -495,8 +514,9 @@ html.theme-switching::view-transition-new(root) {
 @keyframes cap-demo-meter { 0%,100% { transform:scaleX(.65); } 50% { transform:scaleX(1); } }
 @media(max-width:540px) {
   .capability-dialog { width:calc(100% - 20px); max-height:calc(100dvh - 24px); border-radius:16px; }
-  .capability-dialog-header { padding:14px; gap:10px; }
-  .capability-dialog-body { padding:14px; }
+  .capability-dialog-inner { max-height:calc(100dvh - 26px); }
+  .capability-dialog-header { padding:12px 14px; gap:10px; }
+  .capability-dialog-body { padding:14px 12px; }
   .cap-demo { padding:10px; }
   .cap-demo-node { padding:8px 5px; font-size:11px; gap:5px; }
   .capability-dialog-steps { grid-template-columns:1fr; }
