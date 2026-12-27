@@ -1,5 +1,7 @@
 # Agentic Knowledge Engine — validation report (release hardening)
 
+> Historical snapshot. For the newer Phase 28–29 CI/Lighthouse results and the NVIDIA private inference test, see [release evidence](release-evidence.md).
+
 ## Security and production reliability
 - Mermaid 13.0.0 upgrade resolves the two prior low-severity advisories. Local registry audit after the compatible dependency changes reported 0 frontend advisories, including dev dependencies. The CI gate now fails on any reported severity on both applications. Audits are snapshots, not absolute security guarantees.
 - Mermaid render input is bounded at 10,000 characters; sanitized strict-mode output, concrete theme colors and a plain-text fallback remain.
