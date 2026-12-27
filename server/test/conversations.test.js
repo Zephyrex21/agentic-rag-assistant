@@ -184,6 +184,33 @@ test('POST /api/conversations/:id/messages - a background verified event updates
   assert.strictEqual(verifiedEvent.data.messageId, 'm-assistant');
 });
 
+test('POST /api/conversations/:id/messages - a failed background verification persists a negative verdict', async (t) => {
+  t.mock.method(conversationStore, 'getConversation', async () => ({ id: 'c1', title: 'Existing chat', messages: [{ id: 'm0' }] }));
+  t.mock.method(conversationStore, 'getRecentMessages', async () => []);
+  t.mock.method(conversationStore, 'addMessage', async (conversationId, msg) => ({ id: 'm-assistant', ...msg }));
+  const updateCalls = [];
+  t.mock.method(conversationStore, 'updateMessage', async (messageId, updates) => {
+    updateCalls.push({ messageId, updates });
+    return { id: messageId, ...updates };
+  });
+  t.mock.method(rag, 'retrieveAndAnswerStream', async function* () {
+    yield { type: 'done', answer: 'Original answer.', sources: [], verified: null, wasRevised: false };
+    yield { type: 'verified', verified: false, trace: { stages: ['verification'] } };
+  });
+
+  const res = await request(app).post('/api/conversations/c1/messages').send({ question: 'Anything' });
+
+  assert.strictEqual(updateCalls.length, 1);
+  assert.strictEqual(updateCalls[0].messageId, 'm-assistant');
+  assert.strictEqual(updateCalls[0].updates.verified, false);
+
+  const events = parseSse(res.text);
+  const verifiedEvent = events.find((e) => e.event === 'verified');
+  assert.ok(verifiedEvent);
+  assert.strictEqual(verifiedEvent.data.messageId, 'm-assistant');
+  assert.strictEqual(verifiedEvent.data.verified, false);
+});
+
 test('POST /api/conversations/:id/messages - a revision_available event is forwarded WITHOUT writing anything to the DB', async (t) => {
   t.mock.method(conversationStore, 'getConversation', async () => ({ id: 'c1', title: 'Existing chat', messages: [{ id: 'm0' }] }));
   t.mock.method(conversationStore, 'getRecentMessages', async () => []);

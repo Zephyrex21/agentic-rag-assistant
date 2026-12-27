@@ -13,7 +13,7 @@ const { expandQuery } = require('./queryExpansion');
 const { dedupeChunks } = require('./dedup');
 const { rerank } = require('./reranker');
 const { verifyAnswer } = require('./selfVerification');
-const { extractCitedSourceNumbers, expandCitationGroup } = require('./citationIntegrity');
+const { extractCitedSourceNumbers, expandCitationGroup, inspectCitations } = require('./citationIntegrity');
 const { generateAnswerStream, generateAnswer, fitAnswerContext } = require('./llm');
 const { buildTrace, buildAgenticTrace } = require('./traceBuilder');
 const answerCache = require('./answerCache');
@@ -554,6 +554,26 @@ function buildSources(finalChunks, listsUsed, citedNumbers) {
 // silently taking minutes.
 const BACKGROUND_VERIFICATION_TIMEOUT_MS = parseIntEnv('BACKGROUND_VERIFICATION_TIMEOUT_MS', 20000, { min: 0 });
 
+// A timeout previously ended waiting without stopping the remaining work.
+// This cooperative deadline also prevents subsequent expensive stages from
+// starting after timeout, and clears its timer on all terminal paths.
+async function runWithBackgroundDeadline(work, timeoutMs, isCancelled = () => false) {
+  if (timeoutMs <= 0 || isCancelled()) return null;
+  const deadline = Date.now() + timeoutMs;
+  let expired = false;
+  let timer;
+  const cancelled = () => expired || Date.now() >= deadline || isCancelled();
+  try {
+    return await Promise.race([
+      new Promise(resolve => { timer = setTimeout(() => { expired = true; resolve(null); }, timeoutMs); }),
+      Promise.resolve().then(() => cancelled() ? null : work(cancelled)),
+    ]);
+  } finally {
+    expired = true;
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Runs self-verification and, if needed, generates a suggested revision -
  * everything that happens AFTER `done` has already been yielded. Returns a
@@ -575,6 +595,7 @@ async function runBackgroundVerification({
   history,
   streamStart,
   isCancelled = () => false,
+  onKnownFailure = () => {},
   userId = null,
   corpusSignature = null,
   // Injectable seams purely for offline testing (see test-cancellation.js) -
@@ -583,7 +604,7 @@ async function runBackgroundVerification({
   verifyAnswerFn = verifyAnswer,
   generateAnswerFn = generateAnswer,
 }) {
-  if (outputViolation(fullAnswer)) return null;
+  if (isCancelled() || outputViolation(fullAnswer)) return null;
   traceRaw.verificationEnabled = true;
   // A broad/multi-part question's answer necessarily synthesizes across
   // many sources in reworded language - a strict per-claim verification
@@ -595,6 +616,7 @@ async function runBackgroundVerification({
 
   let t = Date.now();
   const check = await verifyAnswerFn(question, fullAnswer, finalSources, { isBroad });
+  if (isCancelled()) return null;
   traceRaw.verificationMs = Date.now() - t;
   if (outputViolation(check.issue)) return null;
   traceRaw.verificationIssue = check.issue;
@@ -621,6 +643,8 @@ async function runBackgroundVerification({
     }
     return { type: 'verified', verified: true, trace };
   }
+
+  onKnownFailure();
 
   // Verification found a problem - generate a corrected answer, but as a
   // SUGGESTION, not a replacement. Not streamed: it isn't shown live, only
@@ -672,11 +696,20 @@ async function runBackgroundVerification({
     }
   }
 
+  if (isCancelled()) return null;
   const revision = { previousAnswer: fullAnswer, issues: check.issue };
   t = Date.now();
   const fittedRevision = fitAnswerContext(question, revisedChunks, history, revision, traceRaw.calculations);
   revisedChunks = fittedRevision.chunks;
-  const revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision, traceRaw.calculations);
+  let revisedAnswer;
+  try {
+    revisedAnswer = await generateAnswerFn(question, revisedChunks, fittedRevision.history, revision, traceRaw.calculations);
+  } catch (err) {
+    if (isCancelled()) return null;
+    console.warn('[rag] suggested revision unavailable.');
+    return { type: 'verified', verified: false, trace: null };
+  }
+  if (isCancelled()) return null;
   traceRaw.revisionGenerationMs = Date.now() - t;
 
   if (outputViolation(revisedAnswer)) return null;
@@ -687,6 +720,7 @@ async function runBackgroundVerification({
   // `verified` flag if accepted - does not trigger a further revision loop.
   t = Date.now();
   const secondCheck = await verifyAnswerFn(question, revisedAnswer, suggestedSources, { isBroad });
+  if (isCancelled()) return null;
   traceRaw.secondVerificationMs = Date.now() - t;
 
   traceRaw.verificationPassed = secondCheck.passed;
@@ -697,6 +731,8 @@ async function runBackgroundVerification({
     ? traceRaw.mode === 'agentic' ? buildAgenticTrace(traceRaw) : buildTrace(traceRaw)
     : null;
 
+  // Do not offer a correction that failed verification or could not be checked.
+  if (secondCheck.passed !== true) return { type: 'verified', verified: false, trace };
   return {
     type: 'revision_available',
     suggestedAnswer: revisedAnswer,
@@ -822,6 +858,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
 
   const citedNumbers = extractCitedSourceNumbers(fullAnswer);
   const finalSources = buildSources(workingChunks, listsUsed, citedNumbers);
+  const integrity = inspectCitations(fullAnswer, finalSources);
 
   // The first answer is DONE as far as the person reading it is concerned -
   // yielded now, before verification has even started, so nothing about
@@ -836,7 +873,7 @@ async function* retrieveAndAnswerStream(question, options = {}) {
     type: 'done',
     answer: fullAnswer,
     sources: finalSources,
-    verified: null,
+    verified: integrity.issue ? false : null,
     wasRevised: false,
     trace: doneTrace,
   };
@@ -861,16 +898,22 @@ async function* retrieveAndAnswerStream(question, options = {}) {
   // check, bounded by BACKGROUND_VERIFICATION_TIMEOUT_MS. Nothing yielded
   // below should ever be interpreted as replacing what was already shown;
   // see the type-by-type contract in this function's doc comment above.
-  const backgroundResult = await Promise.race([
-    runBackgroundVerification({ question, fullAnswer, finalSources, workingChunks, listsUsed, traceRaw, documentIds, history, streamStart, isCancelled, userId, corpusSignature }),
-    new Promise((resolve) => {
-      setTimeout(() => resolve(null), BACKGROUND_VERIFICATION_TIMEOUT_MS);
-    }),
-  ]).catch((err) => {
+  let knownFailure = false;
+  const backgroundResult = await runWithBackgroundDeadline(
+    cancelled => runBackgroundVerification({ question, fullAnswer, finalSources, workingChunks, listsUsed, traceRaw, documentIds, history, streamStart, isCancelled: cancelled, onKnownFailure: () => { knownFailure = true; }, userId, corpusSignature }),
+    BACKGROUND_VERIFICATION_TIMEOUT_MS,
+    isCancelled
+  ).catch((err) => {
     console.warn(`[rag] background verification failed (${err.message}), leaving the original answer as-is.`);
     return null;
   });
 
+  if (isCancelled()) return;
+  // Persist the original answer's negative verdict even if repair times out
+  // or a verified suggestion is available. A suggestion is not acceptance.
+  if (knownFailure && (!backgroundResult || backgroundResult.type === 'revision_available')) {
+    yield { type: 'verified', verified: false, trace: backgroundResult?.trace ?? doneTrace };
+  }
   if (backgroundResult) yield backgroundResult;
 }
 
@@ -886,4 +929,5 @@ module.exports = {
   toChunkRef,
   BACKGROUND_VERIFICATION_TIMEOUT_MS,
   runBackgroundVerification,
+  runWithBackgroundDeadline,
 };

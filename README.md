@@ -180,6 +180,7 @@ docs/                    Architecture, case study, validation and runbooks
 | [Setup and deployment](docs/setup-deployment.md) | Environment, database, local run and release procedure |
 | [API reference](docs/api-reference.md) | Endpoint contracts and streaming semantics |
 | [Release evidence](docs/release-evidence.md) | Exact CI results, evaluation protocol and remaining gates |
+| [Phase 38 reliability and grounding](docs/phase-38-reliability-grounding.md) | Deadline cancellation, numeric citation checks and cache intent regression |
 | [Historical validation](docs/validation-report.md) | Earlier release hardening and offline results |
 | [Phase 22–26 validation](docs/phase-22-26-validation.md) | Real-document tests, isolation and live question evidence |
 

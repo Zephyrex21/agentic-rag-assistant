@@ -71,7 +71,14 @@ function extractDistinguishingTokens(text) {
  * doesn't matter, absence on both sides is a match too - most questions
  * have none, and that's fine, it just means this check has nothing to add
  * beyond the embedding similarity for that pair). */
+// Near-identical embeddings can conceal reversed polarity or ordering.
+// Preserve these high-impact intent markers before accepting a cache hit.
+const INTENT_MARKERS = /\b(?:not|never|no|without|except|exclude[sd]?|excluding|include[sd]?|including|before|after|above|below|over|under|minimum|maximum|least|most|earliest|latest|first|last|increase[sd]?|decrease[sd]?|higher|lower|more|less)\b|\b\w+n['’]t\b/gi;
+function intentSignature(question) {
+  return (String(question).match(INTENT_MARKERS) || []).map(word => word.toLowerCase().replace(/’/g, "'")).join('|');
+}
 function tokensMatch(questionA, questionB) {
+  if (intentSignature(questionA) !== intentSignature(questionB)) return false;
   const a = extractDistinguishingTokens(questionA);
   const b = extractDistinguishingTokens(questionB);
   if (a.size !== b.size) return false;

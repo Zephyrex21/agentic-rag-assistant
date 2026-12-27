@@ -58,7 +58,7 @@ async function main() {
       traceRaw: {},
       isCancelled: () => false,
       verifyAnswerFn: async (_q, answer) =>
-        answer.includes('should never be produced')
+        answer.includes('A corrected answer')
           ? { passed: true, issue: null } // the second (post-revision) check
           : { passed: false, issue: 'Missing citation for a claim.' },
       generateAnswerFn: async () => {
