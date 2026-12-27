@@ -313,8 +313,8 @@ html.theme-switching::view-transition-new(root) {
   color:transparent; background-clip:text; -webkit-background-clip:text; padding-right:.04em;
 }
 .hero-outcome { display:inline-block; white-space:nowrap; vertical-align:baseline; }
-@keyframes outcome-in { from { opacity:0; transform:translateY(.16em); filter:blur(5px); } to { opacity:1; transform:none; filter:blur(0); } }
-@media(prefers-reduced-motion:no-preference) { .hero-outcome { animation:outcome-in .52s cubic-bezier(.2,.8,.2,1) both; } }
+@keyframes outcome-in { from { opacity:0; transform:translateY(.16em); } to { opacity:1; transform:none; } }
+@media(prefers-reduced-motion:no-preference) { .hero-outcome[data-animate="true"] { animation:outcome-in .52s cubic-bezier(.2,.8,.2,1) both; } }
 :root:not(.dark) .signal-home .home-action {
   background:linear-gradient(115deg,#7536b6,#a22e91 55%,#b83967); color:#fff;
   box-shadow:0 10px 25px -9px #a22e9166,inset 0 1px 1px #ffffff42;
@@ -331,6 +331,12 @@ html.theme-switching::view-transition-new(root) {
   border:1px solid color-mix(in srgb,var(--ink) 11%,transparent);
   box-shadow:inset 0 1px 1px var(--glass-border),0 6px 20px #2123470b;
   backdrop-filter:blur(16px);
+}
+
+/* The original canvas artwork floats on a compositor layer; repaint only on a stage or theme change. */
+@keyframes scene-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+@media (prefers-reduced-motion:no-preference) {
+  .scene-canvas[data-motion="true"] { animation:scene-float 5s ease-in-out infinite; translate:var(--scene-x,0px) var(--scene-y,0px); transition:translate .18s ease-out; }
 }
 .stage-switch button {
   justify-content:center; color:var(--ink-muted); display:flex; align-items:center;
@@ -413,8 +419,6 @@ html.theme-switching::view-transition-new(root) {
   position:sticky; top:0; z-index:30;
   background:var(--surface);
   border-bottom:1px solid var(--border-color);
-  backdrop-filter:blur(16px);
-  -webkit-backdrop-filter:blur(16px);
 }
 .signal-home #capabilities,.signal-home #features { scroll-margin-top:108px; }
 .capability-icon { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); }
