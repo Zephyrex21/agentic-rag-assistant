@@ -38,7 +38,7 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
             <a href="https://github.com/Zephyrex21/agentic-rag-assistant" target="_blank" rel="noreferrer"
               className="home-nav hidden items-center gap-1 lg:flex">GitHub <ArrowUpRight size={14}/></a>
             <ThemeToggle />
-            <button type="button" onClick={onEnter} className="nav-enter">
+            <button type="button" onClick={onEnter} aria-label="Open workspace" className="nav-enter">
               <span className="hidden sm:inline">Open workspace</span>
               <span className="sm:hidden">Open</span>
               <ArrowUpRight size={15} />
