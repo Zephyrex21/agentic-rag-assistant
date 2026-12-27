@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, ArrowRight, CirclePlay, AudioLines } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
 import { LogoMark } from '../LogoMark';
@@ -50,14 +50,13 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
       </header>
       <div className="signal-intro">
         <section aria-labelledby="signal-title" className="signal-wrap signal-hero">
-          <motion.div className="signal-copy" initial={reduce ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }} transition={{ duration: .55 }}>
+          <div className="signal-copy">
             <p className="mb-5 flex items-center gap-2 text-sm font-semibold text-accent sm:mb-6">
               <AudioLines size={19} aria-hidden="true"/> Agentic document intelligence
             </p>
             <h1 id="signal-title">
               <span className="sr-only">From documents to decisions.</span>
-              <span aria-hidden="true">From documents<br/>to <span className="hero-outcome" key={reduce ? 0 : outcome}><span className="hero-gradient-text">{outcomes[reduce ? 0 : outcome]}.</span></span></span>
+              <span aria-hidden="true">From documents<br/>to <span className="hero-outcome" data-animate={!reduce && outcome !== 0} key={reduce ? 0 : outcome}><span className="hero-gradient-text">{outcomes[reduce ? 0 : outcome]}.</span></span></span>
             </h1>
             <p className="mt-6 max-w-[27em] text-pretty text-[17px] leading-[1.6] text-ink-muted sm:text-[19px]">
               Ask questions across your files, compare documents, and open the exact passages behind each answer.
@@ -68,11 +67,10 @@ export function Hero({ onEnter }: { onEnter: () => void }) {
               </button>
               <a href="#features" className="demo-link"><CirclePlay size={18}/>Try the demo</a>
             </div>
-          </motion.div>
-          <motion.div className="min-w-0" initial={reduce ? false : { opacity: 0, scale: .96 }}
-            animate={{ opacity: 1, scale: 1 }} transition={{ duration: .7 }}>
+          </div>
+          <div className="min-w-0">
             <KnowledgeOrb />
-          </motion.div>
+          </div>
         </section>
       </div>
       <main><CapabilitiesSection onEnter={onEnter} /><FeaturesSection onEnter={onEnter} /></main>
