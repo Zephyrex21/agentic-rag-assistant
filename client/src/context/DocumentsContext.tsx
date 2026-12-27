@@ -42,7 +42,7 @@ interface DocumentsContextValue {
 
 const DocumentsContext = createContext<DocumentsContextValue | undefined>(undefined);
 
-export function DocumentsProvider({ children }: { children: ReactNode }) {
+export function DocumentsProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,6 +75,7 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     loadDocuments();
 
     // Folders are an optional layer - if the migration hasn't been run yet
@@ -89,7 +90,7 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
     return () => {
       timers.forEach((t) => clearInterval(t));
     };
-  }, [loadDocuments]);
+  }, [loadDocuments, enabled]);
 
   const pollStatus = useCallback((documentId: string) => {
     if (pollTimers.current.has(documentId)) return;
