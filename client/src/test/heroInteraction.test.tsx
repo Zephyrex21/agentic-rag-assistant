@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ThemeProvider } from '../context/ThemeContext';
 import { Hero } from '../components/hero/Hero';
 import { KnowledgeOrb } from '../components/hero/KnowledgeOrb';
+import { CapabilitiesSection } from '../components/hero/CapabilitiesSection';
 import { FeaturesSection } from '../components/hero/FeaturesSection';
 
 const motionPreference = vi.hoisted(() => ({ reduced: false }));
@@ -84,6 +85,24 @@ describe('Interactive homepage', () => {
     expect(screen.getByText(/Check claims/)).toBeVisible();
   });
 
+  it('showcases advanced techniques and lets visitors explore illustrative trace stages without API calls', () => {
+    const enter = vi.fn();
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    render(<CapabilitiesSection onEnter={enter} />);
+    expect(screen.getByRole('heading', { name: /More than a RAG chatbot/ })).toBeVisible();
+    expect(screen.getByText('Illustrative trace')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Full pipeline observability' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retrieve' }));
+    expect(screen.getByRole('heading', { name: 'Retrieval and rank fusion' })).toBeVisible();
+    expect(screen.getByText('Vector hits')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(screen.getByText('Example verdict')).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Explore the workspace' }));
+    expect(enter).toHaveBeenCalledOnce();
+  });
   it('keeps sample answers and citations together without starting a chat', () => {
     vi.stubGlobal('IntersectionObserver', class {
       observe() {}
