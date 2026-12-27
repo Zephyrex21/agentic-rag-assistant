@@ -22,7 +22,7 @@ flowchart LR
  C --> G
 ```
 
-React/TypeScript workspace on Vercel; Express API on Render; Supabase document and conversation persistence with owner scoping; Pinecone dense vectors; Jina embeddings; Groq generation. The planner uses bounded retrieval tools, with deterministic fallback. Source passages are untrusted data, not instructions.
+React/TypeScript workspace on Vercel; Express API on Render; Supabase document and conversation persistence with owner scoping; Pinecone dense vectors; Jina embeddings; Groq generation and optional NVIDIA answer fallback for private testing. The planner uses bounded retrieval tools, with deterministic fallback. Source passages are untrusted data, not instructions.
 
 ## Engineering trade-offs
 
@@ -36,9 +36,17 @@ React/TypeScript workspace on Vercel; Express API on Render; Supabase document a
 
 - Offline golden reference: 45 questions, 34 answerable and 11 abstention; every answerable reference retained its expected facts after chunking.
 - Two controlled live production questions on the fictional corpus passed the expected factual and abstention signals with scoped citations. This is a small smoke test, not a statistically meaningful accuracy rate.
-- Remaining limitations: complete provider-independent semantic evaluation, inbox authentication delivery, quota variability, and cold starts on free hosting.
+- Remaining limitations: expanded authenticated semantic evaluation, end-to-end OTP sign-in smoke, quota variability, and cold starts on free hosting.
 
 - Offline scorer regression: 226 generated positive/negative checks passed across the 45-case question fixture, and two recorded live responses passed replay. These results measure evaluator behavior rather than model accuracy.
+
+## Latest measured engineering outcomes
+
+- CI: 227 backend route/regression tests, 163 frontend tests and six real-browser scenarios with mock APIs passed.
+- Mobile lab Lighthouse performance 87 → 98; accessibility, best practices and SEO 100; initial JavaScript 72,169 bytes gzip. The production rollout is pending.
+- A private synthetic NVIDIA inference from Render returned HTTP 200 with an answer in 14.7 s. It does not demonstrate public production fallback or RAG answer quality.
+
+See [release evidence](release-evidence.md) for run IDs, exact scope and reproducibility.
 
 ## Resume bullets
 
