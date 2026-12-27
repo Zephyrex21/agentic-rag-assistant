@@ -35,7 +35,8 @@
     "test:authtokens": "node src/utils/test-authtokens.js",
     "test:routes": "node --test test/*.test.js",
     "eval": "node eval/run-eval.js",
-    "diagnose:keys": "node src/utils/diagnose-api-keys.js"
+    "diagnose:keys": "node src/utils/diagnose-api-keys.js",
+    "eval:regression": "node eval/regression-benchmark.js"
   },
   "dependencies": {
     "@pinecone-database/pinecone": "^3.0.3",
