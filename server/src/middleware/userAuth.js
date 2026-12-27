@@ -4,13 +4,9 @@ const userStore = require('../db/userStore');
 const COOKIE_NAME = 'session';
 
 /**
- * Attaches `req.user` (either `{ id, email }` or `null`) to every request -
- * this is deliberately NOT a gate. A missing/invalid/expired session simply
- * means "this is a guest request," same as it would have been before user
- * accounts existed - it never blocks or 401s on its own. Routes decide
- * what "guest" means for them (usually: scoped to the shared user_id IS
- * NULL pool - see documentStore.js/conversationStore.js), the same way
- * they always have.
+ * Attaches a verified user or guest identity. A supplied invalid session
+ * cannot authorize mutations outside the auth recovery routes. Guest reads
+ * continue to use guest-scoped access rules.
  *
  * Reads the session token from an `Authorization: Bearer <token>` header
  * FIRST, falling back to the `session` cookie only if that header is
@@ -43,11 +39,12 @@ async function attachUser(req, res, next) {
   }
   try {
     const user = await userStore.findById(userId);
+    if (!user && req.method !== 'GET' && !req.path.startsWith('/auth/')) {
+      return res.status(401).json({error:{code:'SESSION_EXPIRED',message:'Please sign in again.'}});
+    }
     req.user = user ? { id: user.id, email: user.email } : null;
   } catch (err) {
-    // A DB hiccup here should degrade to "treat as guest," not break every
-    // single request on the site - same fail-soft principle as everywhere
-    // else auth-adjacent in this codebase.
+    // Do not silently fall back to guest permissions on a database error.
     console.warn('[userAuth] could not resolve session user');
     return res.status(503).json({error:{code:'AUTH_UNAVAILABLE',message:'Session verification is temporarily unavailable. Please retry.'}});
   }
