@@ -12,7 +12,7 @@ const cases=[
   {id:'doc-05',type:'fact',question:'Which lexical fusion retrieval cases missed top three coverage?',expectedKeywords:['fact-13','synth-7']},
   {id:'doc-06',type:'fact',question:'What was the measured initial JavaScript gzip size in PR 4?',expectedKeywords:['117,935 bytes']},
   {id:'doc-07',type:'synthesis',question:'What protects quota through semantic caching and request admission?',expectedKeywords:['cache','corpus','quota']},
-  {id:'doc-08',type:'synthesis',question:'What fallback provider helps when Groq is unreachable?',expectedKeywords:['Mistral','Groq']}
+  {id:'doc-08',type:'synthesis',question:'What fallback provider helps when Groq is unreachable?',expectedKeywords:['NVIDIA','Groq']}
 ];
 const result=baseline(docs,cases);
 console.log(JSON.stringify({...result,documents:names},null,2));
