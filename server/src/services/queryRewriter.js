@@ -11,7 +11,7 @@ const { withModelFallback } = require('./modelFallback');
 const MODEL = process.env.UTILITY_MODEL || 'openai/gpt-oss-20b';
 // The larger sibling, not a different family - Llama's no longer a viable
 // second family for anything on Groq (see above), so the only remaining
-// cross-provider fallback lives one level up, in llm.js's Mistral tier.
+// cross-provider fallback lives one level up, in llm.js's NVIDIA tier.
 const FALLBACK_MODEL = process.env.UTILITY_MODEL_FALLBACK || 'openai/gpt-oss-120b';
 
 function buildRewritePrompt(question, history) {
