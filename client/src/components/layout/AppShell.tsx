@@ -14,6 +14,12 @@ export function AppShell({ sidebar, main }: AppShellProps) {
   const menuRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // The landing CTA is removed on entry; place keyboard users in the workspace.
+    if (document.activeElement === document.body) mainRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (!mobileSidebarOpen) return;
@@ -111,7 +117,7 @@ export function AppShell({ sidebar, main }: AppShellProps) {
           <span className="text-sm font-semibold tracking-tight text-ink">Agentic Knowledge Engine</span>
         </div>
 
-        <div className="min-h-0 flex-1">{main}</div>
+        <main ref={mainRef} aria-label="Document workspace" tabIndex={-1} className="min-h-0 flex-1 focus:outline-none">{main}</main>
       </div>
     </div>
   );
