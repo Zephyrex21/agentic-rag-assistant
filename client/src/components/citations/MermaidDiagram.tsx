@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from 'react';
 // diagrams are a sparingly-used option, not a default.
 let mermaidPromise: Promise<typeof import('mermaid')> | null = null;
 function loadMermaid() {
-  if (!mermaidPromise) mermaidPromise = import('mermaid');
+  if (!mermaidPromise) mermaidPromise = import('mermaid').catch(error => { mermaidPromise = null; throw error; });
   return mermaidPromise;
 }
 
@@ -17,17 +17,19 @@ function ensureInitialized(mermaid: typeof import('mermaid')['default']) {
     startOnLoad: false,
     theme: 'base',
     themeVariables: {
-      // Pulled from the Ledger design tokens (index.css) so a diagram reads
-      // as part of the app's own visual language, not a generic mermaid demo.
-      primaryColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
-      primaryTextColor: 'var(--ink)',
-      primaryBorderColor: 'var(--accent)',
-      lineColor: 'var(--ink-muted)',
-      secondaryColor: 'var(--surface)',
-      tertiaryColor: 'var(--surface-raised)',
+      // Mermaid calculates derived colors; concrete hex values avoid CSS
+      // variable/color-mix parsing failures. A neutral diagram surface is
+      // intentionally consistent in both light and dark app themes.
+      primaryColor: '#eae6fc',
+      primaryTextColor: '#171a2b',
+      primaryBorderColor: '#5146c9',
+      lineColor: '#50576b',
+      secondaryColor: '#f5f6fa',
+      tertiaryColor: '#eef0f8',
       fontSize: '13px',
     },
     securityLevel: 'strict',
+    maxTextSize: 10000,
   });
   initialized = true;
 }
@@ -49,6 +51,7 @@ export function MermaidDiagram({ code }: { code: string }) {
     setSvg(null);
     setFailed(false);
 
+    if (code.length > 10000) { setFailed(true); return; }
     loadMermaid()
       .then(async ({ default: mermaid }) => {
         ensureInitialized(mermaid);
@@ -78,7 +81,7 @@ export function MermaidDiagram({ code }: { code: string }) {
 
   return (
     <div
-      className="mb-3 flex justify-center overflow-x-auto rounded-xl border border-border bg-surface-raised p-4 last:mb-0 [&_svg]:max-w-full"
+      className="mb-3 flex justify-center overflow-x-auto rounded-xl border border-border bg-[#f5f6fa] p-4 last:mb-0 [&_svg]:max-w-full"
       // Safe here specifically because this HTML is mermaid's OWN sanitized
       // SVG output (securityLevel: 'strict' above), not raw model text -
       // the model only ever supplies the mermaid source text, never HTML.

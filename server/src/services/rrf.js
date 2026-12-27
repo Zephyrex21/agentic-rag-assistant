@@ -17,11 +17,16 @@ function reciprocalRankFusion(rankedLists) {
   const scores = new Map();
 
   for (const list of rankedLists) {
-    list.forEach((item, index) => {
-      const rank = index + 1; // 1-indexed rank
+    const seen = new Set();
+    let rank = 0;
+    for (const item of list) {
+      // A duplicate hit within a single retriever is not independent evidence.
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      rank += 1; // rank among distinct valid hits
       const contribution = 1 / (RRF_K + rank);
       scores.set(item.id, (scores.get(item.id) || 0) + contribution);
-    });
+    }
   }
 
   return [...scores.entries()]

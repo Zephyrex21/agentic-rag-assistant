@@ -16,7 +16,7 @@ A full-stack retrieval-augmented generation system designed to cite the source p
 
 **Stack:** Node.js/Express · React (Vite) · TypeScript · Groq · Jina AI · Pinecone · Supabase
 
-**Live workspace:** [agentic-rag-assistant-seven.vercel.app](https://agentic-rag-assistant-seven.vercel.app/) · [Engineering case study](docs/engineering-case-study.md) · [Release validation: Phases 14–17](docs/phase-14-17-production-readiness.md) · [Release candidate checklist](docs/release-candidate.md)
+**Live workspace:** [agentic-rag-assistant-seven.vercel.app](https://agentic-rag-assistant-seven.vercel.app/) · [Engineering case study](docs/engineering-case-study.md) · [Release validation: Phases 14–17](docs/phase-14-17-production-readiness.md) · [Release candidate checklist](docs/release-candidate.md) · [Validation report](docs/validation-report.md)
 
 <details>
 <summary><strong>Table of contents</strong></summary>
@@ -274,6 +274,8 @@ All configuration lives in `server/.env` (see `.env.example` for the full list w
 
 ## Testing
 
+Frontend requires Node 22 or later. After a local production build, install Chromium with `npx playwright install chromium` in `client/`, then run `npm run test:e2e`. All API calls are intercepted with fictional fixtures, so browser tests consume no provider quota.
+
 Every push and PR to `main` runs the full suite below via [GitHub Actions](.github/workflows/ci.yml) — backend and frontend jobs in parallel, no secrets required (see why in the workflow file's comments). To run the same checks locally:
 
 The backend includes standalone test suites for all pure/testable logic — no API keys required to run:
@@ -321,6 +323,8 @@ npm run test:watch # watch mode while developing
 
 ## Evaluation
 
+`node server/eval/retrieval-baseline.js` measures a transparent lexical retrieval proxy: 32/34 answerable cases had complete expected-fact coverage in the top three chunks at the release snapshot. It does not call production retrieval or an LLM. [Validation report](docs/validation-report.md).
+
 Run `cd server && npm run eval:regression` for 226 deterministic scorer regression checks across the 45-case corpus, plus replay of two recorded live smoke answers. No AI calls are made. The result measures the scorer, not end-to-end RAG accuracy. See [release candidate validation](docs/release-candidate.md).
 
 The versioned fictional golden set includes 45 cases (34 answerable, 11 abstention). Default evaluation checks that expected answer facts survive production Markdown chunking, without external requests.
@@ -333,10 +337,10 @@ npm run eval
 For a small, explicitly authorized live evaluation, use an existing ingested matching reference document. No upload or judge-model calls are performed by the runner.
 
 ```bash
-EVAL_SERVER_URL=http://localhost:5000 EVAL_DOCUMENT_ID=your-document-id npm run eval -- --live
+EVAL_SERVER_URL=http://localhost:5000 EVAL_DOCUMENT_ID=your-document-id EVAL_GUEST_ID=your-stable-uuid npm run eval -- --live
 ```
 
-Default live mode asks two cases (one factual and one abstention). Select case IDs using `EVAL_CASE_IDS`; guests are limited to two, authenticated evaluation accounts can explicitly select up to ten with `EVAL_LIMIT` and `EVAL_SESSION_TOKEN`. The runner stops at the first request failure; use your authorized account and respect the service limits. Never commit credentials or production answer captures.
+Default live mode asks two cases (one factual and one abstention). Select case IDs using `EVAL_CASE_IDS`; guests require an explicitly persisted UUID in `EVAL_GUEST_ID` and are limited to two, authenticated evaluation accounts can explicitly select up to ten with `EVAL_LIMIT` and `EVAL_SESSION_TOKEN`. The runner stops at the first request failure; use your authorized account and respect the service limits. Never commit credentials or private production answer captures.
 
 - **Retrieval coverage:** expected facts found among retrieved passages.
 - **Cited evidence coverage:** expected facts found in passages the answer actually references, separately from answer coverage and citation validity.

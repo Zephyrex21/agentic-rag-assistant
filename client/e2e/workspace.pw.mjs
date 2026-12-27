@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+const stamp='2026-12-27T00:00:00Z';
+const conv={id:'demo-conversation',title:'Demo evidence conversation',updatedAt:stamp,createdAt:stamp};
+const source={sourceNumber:1,cited:true,documentId:'demo-document',filename:'demo.md',chunkIndex:0,section:'Pricing',excerpt:'The Team plan costs $34.',fullText:'The Team plan costs $34.',relevanceScore:.9};
+const answer='The Team plan costs $34. (Source 1)\n\n```mermaid\nflowchart LR\n A[Input] --> B[Evidence]\n```\n\n```mermaid\ninvalid diagram\n```';
+const detail={...conv,messages:[{id:'u1',role:'user',content:'Show pricing and the process.',createdAt:stamp},{id:'a1',role:'assistant',content:answer,sources:[source],createdAt:stamp,verified:true}]};
+const structuralRules=['button-name','link-name','label','aria-valid-attr','aria-valid-attr-value','aria-required-attr','aria-allowed-attr','aria-roles','nested-interactive','duplicate-id-aria','document-title','html-has-lang','landmark-one-main'];
+async function mockApi(page) {
+  const requests=[];
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    requests.push({path,method:route.request().method()});
+    const responses={
+      '/api/auth/me':{user:null,guestQueriesRemaining:2,guestQueryLimit:2,oauthProviders:{google:false,github:false}},
+      '/api/documents':{documents:[{id:'demo-document',filename:'demo.md',status:'ready',chunkCount:1,uploadedAt:stamp,folderId:null}]},
+      '/api/folders':{folders:[]},
+      '/api/conversations':{conversations:[conv]},
+      '/api/conversations/demo-conversation':detail,
+    };
+    if(route.request().method()!=='GET'||!Object.hasOwn(responses,path)) return route.fulfill({status:403,json:{error:{code:'TEST_BLOCKED',message:'Unmocked API call'}}});
+    return route.fulfill({json:responses[path]});
+  });
+  return requests;
+}
+async function checkStructuralA11y(page){
+  const result=await new AxeBuilder({page}).withRules(structuralRules).analyze();
+  expect(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
+}
+async function noOverflow(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+test('desktop landing, theme persistence and scoped workspace requests',async({page})=>{
+  const requests=await mockApi(page);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'From documents to decisions.'})).toBeVisible();
+  await checkStructuralA11y(page);
+  expect(requests.filter(r=>['/api/documents','/api/folders','/api/conversations'].includes(r.path))).toHaveLength(0);
+  await page.getByRole('button',{name:'Switch to dark mode'}).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByRole('button',{name:'Switch to light mode'}).click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.getByRole('button',{name:'Enter the assistant'}).click();
+  await expect(page.getByRole('main',{name:'Document workspace'})).toBeVisible();
+  await expect(page.getByRole('button',{name:conv.title,exact:true})).toBeVisible();
+  await checkStructuralA11y(page);
+  await noOverflow(page);
+  expect(requests.filter(r=>r.path==='/api/conversations')).toHaveLength(1);
+  expect(requests.every(r=>r.method==='GET')).toBe(true);
+});
+for(const width of [320,390])test(`mobile ${width}px: no overflow and keyboard drawer restoration`,async({page})=>{
+  const requests=await mockApi(page);
+  await page.setViewportSize({width,height:844});
+  await page.goto('/');
+  await expect(page.getByRole('button',{name:'Enter the assistant'})).toBeVisible();
+  await noOverflow(page);
+  await page.getByRole('button',{name:'Enter the assistant'}).click();
+  const menu=page.getByRole('button',{name:'Open menu'});
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const drawer=page.getByRole('dialog',{name:'Workspace navigation'});
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('button',{name:'Close menu'})).toBeFocused();
+  await noOverflow(page);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(menu).toBeFocused();
+  expect(requests.every(r=>r.method==='GET')).toBe(true);
+});
+test('real Mermaid rendering, invalid diagram fallback and citation disclosure',async({page})=>{
+  const requests=await mockApi(page);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Enter the assistant'}).click();
+  await page.getByRole('button',{name:conv.title,exact:true}).click();
+  await expect(page.getByText('The Team plan costs $34.',{exact:false}).first()).toBeVisible();
+  await expect(page.locator('svg[id^="mermaid-"]')).toHaveCount(1,{timeout:25000});
+  await expect(page.locator('pre').filter({hasText:'invalid diagram'})).toBeVisible();
+  await page.getByRole('button',{name:'Show source 1: demo.md'}).click();
+  await expect(page.getByRole('button',{name:'Close source'})).toBeVisible();
+  await expect(page.getByText('The Team plan costs $34.',{exact:true}).last()).toBeVisible();
+  await page.getByRole('button',{name:'Close source'}).click();
+  expect(requests.every(r=>r.method==='GET')).toBe(true);
+});

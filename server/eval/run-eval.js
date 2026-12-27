@@ -3,7 +3,6 @@
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
 const { chunkDocument } = require('../src/services/chunking');
 const { contains, scoreEvidence } = require('./score-evidence');
 const { parseEvents } = require('./demo-baseline');
@@ -24,8 +23,10 @@ function referenceMatches(chunks) {
   if (!Array.isArray(chunks) || !chunks.length) return false;
   const normalize = text => String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
   const expected = chunkDocument(fs.readFileSync(path.join(__dirname, 'golden-document.md'), 'utf8'), 'golden-document.md');
-  const actual = normalize(chunks.map(c => c.text).join(' '));
-  return expected.every(c => actual.includes(normalize(c.text)));
+  const disclaimer = 'This document is entirely fictional and intended for testing grounded retrieval and citations. It does not describe a real company.';
+  const actual = chunks.map(c => normalize(c.text));
+  if (actual[0] === disclaimer) actual.shift();
+  return actual.length === expected.length && expected.every((c, i) => actual[i] === normalize(c.text));
 }
 
 async function main() {
@@ -43,8 +44,11 @@ async function main() {
   if (!doc) throw new Error('Set EVAL_DOCUMENT_ID to an already-ingested reference document. No upload is performed.');
   const ids = (process.env.EVAL_CASE_IDS || 'fact-4,abstain-4').split(',').map(s=>s.trim()).filter(Boolean);
   if (ids.length > limit || new Set(ids).size !== ids.length) throw new Error('Select distinct case IDs within EVAL_LIMIT.');
+  if (!ids.length) throw new Error('Select at least one evaluation case.');
+  if (!token && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(process.env.EVAL_GUEST_ID || '')) throw new Error('Provide a stable EVAL_GUEST_ID (UUID) for guest evaluation. Do not rotate identities to bypass quota.');
   const cases = ids.map(id => {const q=questions.find(q=>q.id===id); if(!q) throw new Error('Unknown case: '+id); return q;});
-  const headers = {'Content-Type':'application/json','X-Guest-Id':process.env.EVAL_GUEST_ID || randomUUID()};
+  const headers = {'Content-Type':'application/json'};
+  if (process.env.EVAL_GUEST_ID) headers['X-Guest-Id'] = process.env.EVAL_GUEST_ID;
   if(token) headers.Authorization='Bearer '+token;
   if(process.env.EVAL_APP_ACCESS_KEY) headers['X-App-Access-Key']=process.env.EVAL_APP_ACCESS_KEY;
   const preflight = await fetch(base + '/api/documents/' + encodeURIComponent(doc) + '/chunks?limit=20&offset=0', {headers, signal:AbortSignal.timeout(30000)});

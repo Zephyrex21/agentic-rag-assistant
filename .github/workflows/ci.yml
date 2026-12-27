@@ -32,8 +32,8 @@ jobs:
       # fails loudly if package.json and package-lock.json ever drift out
       # of sync, which npm install would silently paper over.
       - run: npm ci
-      - name: Dependency audit (high or critical)
-        run: npm audit --audit-level=high
+      - name: Dependency audit (all reported severities)
+        run: npm audit --audit-level=low
 
       - name: Syntax check every source file
         run: |
@@ -94,8 +94,8 @@ jobs:
           cache-dependency-path: client/package-lock.json
 
       - run: npm ci
-      - name: Dependency audit (high or critical)
-        run: npm audit --audit-level=high
+      - name: Dependency audit (all reported severities)
+        run: npm audit --audit-level=low
 
       - name: Type check
         run: npx tsc -b
@@ -114,3 +114,7 @@ jobs:
         run: npm run build
       - name: Initial JavaScript bundle budget
         run: node scripts/check-bundle.mjs
+      - name: Install browser for isolated UI verification
+        run: npx playwright install --with-deps chromium
+      - name: Real browser smoke and accessibility checks (mock APIs)
+        run: npm run test:e2e
