@@ -74,16 +74,13 @@ export function DocumentsPanel() {
           setDragActive(false);
           handleFiles(e.dataTransfer.files);
         }}
-        onClick={() => inputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-4 py-6 text-center transition-all duration-200 ${
+        className={`flex flex-col items-center gap-2 rounded-xl border px-4 py-6 text-center transition-all duration-200 ${
           dragActive ? 'border-accent bg-accent/8' : 'border-dashed border-border hover:border-ink-muted'
         }`}
         style={dragActive ? { boxShadow: '0 0 0 1px var(--accent), 0 0 20px -4px color-mix(in srgb, var(--accent) 60%, transparent)' } : undefined}
       >
         <Upload size={18} className={dragActive ? 'text-accent' : 'text-ink-muted'} />
-        <p className="text-xs text-ink-muted">
-          Drop a file or <span className="text-accent">browse</span>
-        </p>
+        <button type="button" onClick={() => inputRef.current?.click()} className="cursor-pointer rounded-md px-2 py-1 text-xs text-ink-muted">Drop a file or <span className="text-accent underline underline-offset-2">browse</span></button>
         <p className="font-mono text-[10px] text-ink-muted/70">.txt · .md · .pdf · .docx</p>
         <input
           ref={inputRef}
@@ -92,6 +89,7 @@ export function DocumentsPanel() {
           multiple
           onChange={(e) => handleFiles(e.target.files)}
           className="hidden"
+          aria-label="Upload documents"
         />
       </div>
 
@@ -131,6 +129,7 @@ export function DocumentsPanel() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Filter documents"
             placeholder="Filter documents..."
             className="w-full bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
           />
@@ -242,6 +241,7 @@ function FolderChips({
               setCreating(false);
             }
           }}
+          aria-label="Folder name"
           placeholder="Folder name"
           className="w-28 rounded-full border border-accent bg-background px-2.5 py-1 text-xs text-ink focus:outline-none"
         />
@@ -280,6 +280,7 @@ function Chip({
       <button
         type="button"
         onClick={onClick}
+        aria-pressed={active}
         className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
           active ? 'bg-accent text-accent-ink' : 'border border-border text-ink-muted hover:border-accent hover:text-accent'
         }`}
@@ -301,7 +302,7 @@ function Chip({
           onBlur={() => setConfirming(false)}
           aria-label={`Delete folder ${label}`}
           title={confirming ? 'Click again to confirm' : 'Delete folder'}
-          className={`absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] opacity-0 transition-opacity group-hover:opacity-100 cursor-pointer ${
+          className={`absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer ${
             confirming ? 'bg-highlight text-highlight-ink opacity-100' : 'bg-ink-muted text-surface'
           }`}
         >
@@ -354,7 +355,7 @@ function DocumentRow({
               aria-label={`Move ${doc.filename} to a folder`}
               title={currentFolder ? currentFolder.name : 'Move to folder'}
               className={`shrink-0 rounded-md p-1.5 transition-opacity cursor-pointer max-md:opacity-70 ${
-                currentFolder ? 'text-accent opacity-100' : 'text-ink-muted opacity-0 group-hover:opacity-100'
+                currentFolder ? 'text-accent opacity-100' : 'text-ink-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
               }`}
             >
               <FolderIcon size={13} />
@@ -423,7 +424,7 @@ function DocumentRow({
           type="button"
           onClick={() => setConfirming(true)}
           aria-label={`Delete ${doc.filename}`}
-          className="shrink-0 rounded-md p-1.5 text-ink-muted opacity-0 transition-opacity hover:text-highlight group-hover:opacity-100 max-md:opacity-70 cursor-pointer"
+          className="shrink-0 rounded-md p-1.5 text-ink-muted opacity-0 transition-opacity hover:text-highlight group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 max-md:opacity-70 cursor-pointer"
         >
           <Trash2 size={13} />
         </button>
