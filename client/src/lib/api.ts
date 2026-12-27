@@ -207,10 +207,14 @@ const REQUEST_TIMEOUT_MS = 75000;
 
 async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const abort = () => controller.abort();
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (err) {
+    if (options.signal?.aborted) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new ApiError(
         "This is taking longer than expected. The server may still be waking up (free hosting tiers can take up to a minute to start) - please try again.",
@@ -221,6 +225,7 @@ async function apiFetch(url: string, options: RequestInit = {}): Promise<Respons
     throw err;
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -383,6 +388,27 @@ export async function moveDocumentToFolder(
     credentials: CREDENTIALS,
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ folderId }),
+  });
+  return handleResponse(res);
+}
+
+export interface EvidenceChunk {
+  chunkIndex: number;
+  section: string | null;
+  text: string;
+}
+export interface EvidencePage {
+  chunks: EvidenceChunk[];
+  hasMore: boolean;
+  offset: number;
+  limit: number;
+  total: number;
+}
+export async function getDocumentEvidence(documentId: string, offset = 0, signal?: AbortSignal): Promise<EvidencePage> {
+  const res = await apiFetch(`${API_BASE}/api/documents/${encodeURIComponent(documentId)}/chunks?limit=10&offset=${offset}`, {
+    credentials: CREDENTIALS,
+    headers: authHeaders(),
+    signal,
   });
   return handleResponse(res);
 }
