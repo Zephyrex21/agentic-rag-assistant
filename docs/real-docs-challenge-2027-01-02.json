@@ -1,0 +1,167 @@
+{
+  "mode": "offline lexical retrieval proxy",
+  "chunks": 14,
+  "excludedAbstention": 0,
+  "overall": {
+    "cases": 12,
+    "lexicalAt1": 5,
+    "lexicalAt3": 10,
+    "fusionAt1": 4,
+    "fusionAt3": 10
+  },
+  "byType": {
+    "explicit": {
+      "cases": 4,
+      "lexicalAt1": 4,
+      "lexicalAt3": 4,
+      "fusionAt1": 3,
+      "fusionAt3": 4
+    },
+    "paraphrase": {
+      "cases": 4,
+      "lexicalAt1": 1,
+      "lexicalAt3": 4,
+      "fusionAt1": 1,
+      "fusionAt3": 4
+    },
+    "cross-document": {
+      "cases": 4,
+      "lexicalAt1": 0,
+      "lexicalAt3": 2,
+      "fusionAt1": 0,
+      "fusionAt3": 2
+    }
+  },
+  "missesAt3": [
+    "cross-02",
+    "cross-04"
+  ],
+  "note": "Full reference keyword coverage on retrieved chunks, not semantic accuracy or production retrieval.",
+  "runAt": "2027-01-02T13:01:21.107Z",
+  "apiCalls": 0,
+  "documents": [
+    {
+      "path": "docs/architecture.md",
+      "sha256": "1fce5240b11147d3c44c7aad0f0d9d82f10fe5e5a38cf3f779283bbd0d3bd74c"
+    },
+    {
+      "path": "docs/phase-38-reliability-grounding.md",
+      "sha256": "c7a029e6c30e6fcd26826615cf30c596dd81a2ee573a6e0635b510f4a1820f84"
+    },
+    {
+      "path": "docs/release-evidence.md",
+      "sha256": "601fb57485ca61fe4b5412d52846933376a61e4357fd55229a0e17c82fe253cf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ex-01",
+      "type": "explicit",
+      "question": "What are the NVIDIA fallback timeout and retry limits?",
+      "expectedKeywords": [
+        "25-second SDK timeout",
+        "zero automatic retries"
+      ]
+    },
+    {
+      "id": "ex-02",
+      "type": "explicit",
+      "question": "How many default bounded planner rounds or tool calls are allowed?",
+      "expectedKeywords": [
+        "three bounded rounds/tool calls"
+      ]
+    },
+    {
+      "id": "ex-03",
+      "type": "explicit",
+      "question": "Which phases recorded the initial JavaScript gzip reduction and its final size?",
+      "expectedKeywords": [
+        "72,169 bytes",
+        "41.0% reduction"
+      ]
+    },
+    {
+      "id": "ex-04",
+      "type": "explicit",
+      "question": "Does cancellation forcibly abort an already in-flight provider call?",
+      "expectedKeywords": [
+        "already in-flight provider call",
+        "not forcibly aborted"
+      ]
+    },
+    {
+      "id": "para-01",
+      "type": "paraphrase",
+      "question": "Can someone use a site password instead of proving which account owns the uploaded files?",
+      "expectedKeywords": [
+        "not a substitute for user identity",
+        "User ownership and guest isolation"
+      ]
+    },
+    {
+      "id": "para-02",
+      "type": "paraphrase",
+      "question": "If the assistant has started talking, can another model restart its answer from scratch?",
+      "expectedKeywords": [
+        "Once answer text is emitted",
+        "not replayed from another provider"
+      ]
+    },
+    {
+      "id": "para-03",
+      "type": "paraphrase",
+      "question": "Would changing from one document-vector representation to another require storing document vectors again?",
+      "expectedKeywords": [
+        "Embedding model changes require re-ingestion"
+      ]
+    },
+    {
+      "id": "para-04",
+      "type": "paraphrase",
+      "question": "What if a number is expressed in a different unit or in words: can this validator prove it?",
+      "expectedKeywords": [
+        "identical attribute phrases and units",
+        "converted",
+        "paraphrased evidence"
+      ]
+    },
+    {
+      "id": "cross-01",
+      "type": "cross-document",
+      "question": "What bounds expensive document question answering and what happens when verification exceeds its cooperative deadline?",
+      "expectedKeywords": [
+        "cap active expensive streams",
+        "no new revision",
+        "not forcibly aborted"
+      ]
+    },
+    {
+      "id": "cross-02",
+      "type": "cross-document",
+      "question": "How does scoped semantic caching avoid returning a differently ordered or quantified answer?",
+      "expectedKeywords": [
+        "ready-corpus signature",
+        "polarity/order/quantity intent mismatch"
+      ]
+    },
+    {
+      "id": "cross-03",
+      "type": "cross-document",
+      "question": "Which checks distinguish lexical retrieval from factual correctness, and how many answerable cases retained all expected facts in the top three?",
+      "expectedKeywords": [
+        "not semantic correctness",
+        "32/34 answerable cases"
+      ]
+    },
+    {
+      "id": "cross-04",
+      "type": "cross-document",
+      "question": "What does the private NVIDIA smoke test show and what restriction applies to the public deployment?",
+      "expectedKeywords": [
+        "HTTP 200",
+        "not the quality",
+        "production license guard"
+      ]
+    }
+  ]
+}
